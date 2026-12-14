@@ -47,6 +47,10 @@ def init():
       id INTEGER PRIMARY KEY, code TEXT UNIQUE, reward TEXT, claimed_by TEXT DEFAULT '',
       claimed_at INTEGER DEFAULT 0, created_at INTEGER);
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS users(
+      id INTEGER PRIMARY KEY, email TEXT UNIQUE, pass_hash TEXT,
+      username TEXT DEFAULT '', country TEXT DEFAULT '', bio TEXT DEFAULT '',
+      avatar TEXT DEFAULT '', created_at INTEGER);
     CREATE TABLE IF NOT EXISTS entries(
       id INTEGER PRIMARY KEY, giveaway_id INTEGER, name TEXT, contact TEXT,
       created_at INTEGER, UNIQUE(giveaway_id, contact));
@@ -104,6 +108,17 @@ def sign(v): return hmac.new(SECRET, v.encode(), hashlib.sha256).hexdigest()
 def make_cookie():
     exp = str(int(time.time()) + 30*86400)
     return f"{exp}.{sign(exp)}"
+def hash_pw(pw):
+    salt = secrets.token_hex(16)
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200000).hex()
+    return f"{salt}${h}"
+def check_pw(pw, stored):
+    try:
+        salt, h = stored.split("$", 1)
+        calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200000).hex()
+        return hmac.compare_digest(calc, h)
+    except Exception:
+        return False
 def valid_cookie(v):
     try:
         exp, sig = v.split(".", 1)
@@ -165,7 +180,7 @@ section{display:none}section.on{display:block}
 .send{width:42px;flex:none;padding:0;height:40px;min-height:40px}
 .post-form{display:flex;gap:10px}.post-form textarea{margin:0;min-height:72px;resize:vertical}
 .news-box{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:9px;padding:13px 14px;color:#c9c9c9;font-size:14px}
-svg{display:block}
+svg{display:block;stroke-linecap:round;stroke-linejoin:round}
 """
 
 
@@ -331,17 +346,48 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def redirect(self, to, extra=None):
         self.send_response(302); self.send_header("Location", to)
-        for k, v in (extra or {}).items(): self.send_header(k, v)
+        items = extra.items() if isinstance(extra, dict) else (extra or [])
+        for k, v in items: self.send_header(k, v)
         self.end_headers()
     def form(self):
         n = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(n).decode()
         return {k: v[0] for k, v in parse_qs(raw).items()}
-    def is_admin(self):
+    def cookie(self, name):
         for part in (self.headers.get("Cookie") or "").split(";"):
-            if part.strip().startswith("zyn_admin="):
-                return valid_cookie(part.strip()[10:])
-        return False
+            part = part.strip()
+            if part.startswith(name + "="):
+                return part[len(name)+1:]
+        return ""
+    def is_admin(self):
+        return valid_cookie(self.cookie("zyn_admin"))
+    def current_user(self):
+        if self.is_admin():
+            prof = {}
+            try:
+                c = db()
+                r = c.execute("SELECT v FROM settings WHERE k='admin_profile'").fetchone()
+                c.close()
+                if r: prof = json.loads(r[0])
+            except Exception:
+                prof = {}
+            return {"id": 0, "email": ADMIN_EMAIL, "is_admin": True,
+                    "username": prof.get("username", ""), "country": prof.get("country", ""),
+                    "bio": prof.get("bio", ""), "avatar": prof.get("avatar", "")}
+        v = self.cookie("zyn_user")
+        try:
+            uid, exp, sig = v.split(".", 2)
+            if int(exp) <= time.time() or not hmac.compare_digest(sig, sign(f"user:{uid}:{exp}")):
+                return None
+        except Exception:
+            return None
+        c = db()
+        r = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        c.close()
+        if not r: return None
+        return {"id": r["id"], "email": r["email"], "is_admin": False,
+                "username": r["username"], "country": r["country"],
+                "bio": r["bio"], "avatar": r["avatar"]}
 
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -388,7 +434,9 @@ class H(BaseHTTPRequestHandler):
                 w = c.execute("SELECT name FROM entries WHERE id=?", (g["winner_entry"],)).fetchone()
                 if w: win = f"<div class=win>🏆 Winner: {esc(w[0])}</div>"
             form = ""
-            if g["status"] == "active" and not g["winner_entry"]:
+            if g["status"] == "active" and not g["winner_entry"] and not self.current_user():
+                form = "<a class=btn href='/?tab=signin'>Sign in to enter</a>"
+            elif g["status"] == "active" and not g["winner_entry"]:
                 form = f"""<form method=post action=/enter>
                 <input type=hidden name=gid value={g['id']}>
                 <input name=name placeholder='Your name' required maxlength=60>
@@ -421,19 +469,24 @@ class H(BaseHTTPRequestHandler):
             <div class=txt>{esc(m['body'])}</div></div></div>"""
         c.close()
         msg = f"<div class='msg'>{esc(q['msg'])}</div>" if q.get("msg") else ""
+        me = self.current_user()
+        signed_js = 'true' if me else 'false'
+        prof_json = json.dumps({"username": me["username"], "country": me["country"],
+                                "bio": me["bio"], "avatar": me["avatar"],
+                                "email": me["email"]} if me else {}).replace("<", "\\u003c")
         admin_btn = "<a class=btn href=/admin style='margin:14px 0'>🛠️ Admin Panel</a>" if self.is_admin() else ""
         is_admin_js = 'true' if self.is_admin() else 'false'
         I = {
-         'gift': "<svg width=22 height=22 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><rect x=3 y=8 width=18 height=4/><path d='M5 12v9h14v-9M12 8v13M12 8s-4 0-4-2.5S12 3 12 8zm0 0s4 0 4-2.5S12 3 12 8z'/></svg>",
+         'gift': "<svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><rect x='3' y='8' width='18' height='4'></rect><path d='M5 12v9h14v-9M12 8v13M12 8s-4 0-4-2.5S12 3 12 8zm0 0s4 0 4-2.5S12 3 12 8z'></path></svg>",
          'home': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M3 11 12 3l9 8'/><path d='M5 10v11h14V10'/></svg>",
-         'user': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><circle cx=12 cy=8 r=4/><path d='M4 21c1.5-4 5-6 8-6s6.5 2 8 6'/></svg>",
+         'user': "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='8' r='4'></circle><path d='M4 21c1.5-4 5-6 8-6s6.5 2 8 6'></path></svg>",
          'feed': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z'/><path d='M8 11h8M8 15h5'/></svg>",
-         'chat': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M21 12a9 9 0 1 1-4-7.5L21 4l-.8 3.6A8.9 8.9 0 0 1 21 12z'/></svg>",
+         'chat': "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M7.9 20A9 9 0 1 0 4 16.1L2 22z'></path></svg>",
          'bell': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M18 16v-5a6 6 0 1 0-12 0v5l-2 3h16z'/><path d='M10 21a2 2 0 0 0 4 0'/></svg>",
          'out': "<svg width=20 height=20 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='m16 17 5-5-5-5M21 12H9'/></svg>",
          'send': "<svg width=20 height=20 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='m22 2-11 11M22 2l-7 20-4-9-9-4z'/></svg>",
          'spark': "<svg width=19 height=19 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8'/></svg>",
-         'cam': "<svg width=19 height=19 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M4 8h3l2-3h6l2 3h3v11H4z'/><circle cx=12 cy=13 r=3.5/></svg>",
+         'cam': "<svg width=19 height=19 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M4 8h3l2-3h6l2 3h3v11H4z'/><circle cx='12' cy='13' r='3.5'></circle></svg>",
          'trash': "<svg width=18 height=18 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14'/></svg>",
          'check': "<svg width=18 height=18 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2.5><path d='m4 12 5 5L20 6'/></svg>",
         }
@@ -449,7 +502,7 @@ class H(BaseHTTPRequestHandler):
         <div class=top><div class=logo>{I['gift']}</div>
         <div><div class=brand>CPM Giveaway Hub</div><div class=signed id=hdr-sub>Signed out</div></div>
         <button class='access pink' id=hdr-btn onclick="hdrBtn()" aria-label='Sign in'>{I['out']}</button></div>
-        <form id=signout-form method=post action=/admin/logout style='display:none'></form>
+        <form id=signout-form method=post action=/logout style='display:none'></form>
         <div class=wrap>{msg}
         <section id=home class=on>
           <div class=eyebrow>Dashboard</div>
@@ -469,7 +522,7 @@ class H(BaseHTTPRequestHandler):
           {admin_btn}
           <div class=card>
             <div class=gs-title>{I['spark']} Getting started</div>
-            <div class=stepbox>Set a username, country flag and a photo or preset avatar in Profile.</div>
+            <div class=stepbox>Sign in, then set a username, country flag and a photo or preset avatar in Profile.</div>
             <div class=stepbox>Claim your code in Redeem, then copy the account details.</div>
             <div class=stepbox>Say hello in Live chat or share an update on the feed.</div>
           </div>
@@ -479,18 +532,35 @@ class H(BaseHTTPRequestHandler):
         <section id=signin>
           <div class=eyebrow>Account</div><h1>Sign in</h1>
           <p class=desc>Sign in to continue.</p>
-          <div class=card>
+          <div class=card id=auth-login>
             <form method=post action=/login>
+            <input type=hidden name=next value=''>
             <label class=label>Email</label>
             <input name=email type=email required autocomplete=username placeholder='you@email.com'>
             <label class=label>Password</label>
             <input name=password type=password required autocomplete=current-password placeholder='Password'>
             <button>Sign in</button></form>
+            <p class=muted style='text-align:center;margin:14px 0 0'>
+            <a href='#' onclick="alert('Contact the admin to reset your password.');return false">Forgot password?</a><br><br>
+            No account? <a href='#' onclick="toggleAuth(true);return false">Create account</a></p>
+          </div>
+          <div class=card id=auth-register style='display:none'>
+            <form method=post action=/register>
+            <input type=hidden name=next value=''>
+            <label class=label>Username</label>
+            <input name=username required maxlength=30 placeholder='Your display name'>
+            <label class=label>Email</label>
+            <input name=email type=email required autocomplete=username placeholder='you@email.com'>
+            <label class=label>Password</label>
+            <input name=password type=password required minlength=6 autocomplete=new-password placeholder='Min. 6 characters'>
+            <button>Create account</button></form>
+            <p class=muted style='text-align:center;margin:14px 0 0'>
+            Already have an account? <a href='#' onclick="toggleAuth(false);return false">Sign in</a></p>
           </div>
         </section>
         <section id=profile>
           <div class=eyebrow>Profile</div><h1>Your profile</h1>
-          <p class=desc>Set a username and an avatar to unlock redeem, feed and chat.</p>
+          <p class=desc>Set a username and a photo or preset avatar. Saved to your account.</p>
           <div class=card>
             <div class=row style='align-items:center'><div class=avatar id=pf-av style='width:72px;height:72px;font-size:29px'>G</div>
             <div><div style='font-weight:800;font-size:17px' id=pf-name>No username yet</div>
@@ -570,10 +640,16 @@ class H(BaseHTTPRequestHandler):
         <script>
         const $=id=>document.getElementById(id);
         const IS_ADMIN={is_admin_js};
-        function hdrBtn(){{if(IS_ADMIN)document.getElementById('signout-form').submit();else show('signin')}}
-        function show(id){{document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===id));
+        const SIGNED_IN={signed_js};
+        function hdrBtn(){{if(SIGNED_IN)document.getElementById('signout-form').submit();else show('signin')}}
+        function toggleAuth(create){{$('auth-login').style.display=create?'none':'';
+          $('auth-register').style.display=create?'':'none'}}
+        function show(id){{if(['profile','redeem','chat'].includes(id)&&!SIGNED_IN){{
+            document.querySelectorAll('input[name=next]').forEach(x=>x.value=id);id='signin'}}
+        document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===id));
         document.querySelectorAll('.bottom button').forEach(x=>x.classList.toggle('on',x.dataset.t===id));window.scrollTo(0,0)}}
-        let prof=JSON.parse(localStorage.getItem('zyn_gv_profile')||'{{}}');
+        let prof={prof_json};
+        const localProf=JSON.parse(localStorage.getItem('zyn_gv_profile')||'{{}}');
         function flagOf(){{return (prof.country||'').split(' ')[0]||''}}
         function paintAv(el){{if(!el)return;
           if(prof.avatar&&prof.avatar.startsWith('data:')){{el.style.backgroundImage=`url(${{prof.avatar}})`;el.textContent=''}}
@@ -582,11 +658,11 @@ class H(BaseHTTPRequestHandler):
           el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
         function paint(){{
           const has=!!prof.username;
-          $('hdr-sub').textContent=IS_ADMIN?'Admin':(has?prof.username:'Signed out');
-          $('hdr-btn').classList.toggle('pink',!has&&!IS_ADMIN);
-          $('home-title').textContent=has?'Welcome, member':'CPM Giveaway Hub';
-          $('home-name').textContent=has?prof.username:'Guest';
-          $('home-sub').textContent=has?(prof.country||'Member'):'Not signed in';
+          $('hdr-sub').textContent=SIGNED_IN?(has?prof.username:(IS_ADMIN?'Admin':prof.email)):'Signed out';
+          $('hdr-btn').classList.toggle('pink',!SIGNED_IN);
+          $('home-title').textContent=SIGNED_IN&&has?'Welcome, member':'CPM Giveaway Hub';
+          $('home-name').textContent=has?prof.username:(SIGNED_IN?'Member':'Guest');
+          $('home-sub').textContent=has?(prof.country||'Member'):(SIGNED_IN?'Complete your profile':'Not signed in');
           $('home-badge').style.display=has?'none':'';
           $('pf-name').textContent=has?prof.username:'No username yet';
           $('pf-country').textContent=prof.country||'No country selected';
@@ -597,10 +673,15 @@ class H(BaseHTTPRequestHandler):
           document.querySelectorAll('#chat-list .msgrow').forEach(r=>
             r.classList.toggle('mine',has&&r.dataset.name===prof.username));
         }}
-        function saveProfile(){{
+        async function saveProfile(){{
+          if(!SIGNED_IN){{show('signin');return}}
           const u=$('pf-user').value.trim();
           if(!u){{$('pf-msg').textContent='Write a username first.';return}}
-          prof.username=u;prof.country=$('pf-country-sel').value;prof.bio=$('pf-bio').value.trim();
+          const data={{username:u,country:$('pf-country-sel').value,
+            bio:$('pf-bio').value.trim(),avatar:prof.avatar||''}};
+          const r=await api('/api/profile',data);
+          if(!r.ok){{$('pf-msg').textContent=r.error||'Error';return}}
+          Object.assign(prof,data);
           localStorage.setItem('zyn_gv_profile',JSON.stringify(prof));paint();
           $('pf-msg').textContent='✅ Profile saved.';show('home');
         }}
@@ -613,29 +694,33 @@ class H(BaseHTTPRequestHandler):
           cv.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
           prof.avatar=cv.toDataURL('image/jpeg',.85);paint()}};
           img.src=URL.createObjectURL(f)}}
-        function needProfile(){{if(prof.username)return true;
+        function needProfile(){{if(!SIGNED_IN){{show('signin');return false}}
+          if(prof.username)return true;
           alert('Set a username in Profile first.');show('profile');return false}}
         async function api(path,data){{const r=await fetch(path,{{method:'POST',
           headers:{{'Content-Type':'application/json'}},body:JSON.stringify(data)}});
           return r.json()}}
         async function claimCode(){{if(!needProfile())return;
           const code=$('rd-code').value.trim().toUpperCase();if(!code)return;
-          const r=await api('/api/redeem',{{code,name:prof.username}});
+          const r=await api('/api/redeem',{{code}});
           $('rd-msg').innerHTML=r.ok?`<div class=win>🎁 ${{r.reward}}</div>`
             :`<div class='msg err'>${{r.error||'Invalid code'}}</div>`;}}
         async function postFeed(){{if(!needProfile())return;
           const body=$('feed-txt').value.trim();if(!body)return;
-          const r=await api('/api/post',{{name:prof.username,country:flagOf(),
-            avatar:prof.avatar&&prof.avatar.startsWith('data:')?'':(prof.avatar||''),body}});
+          const r=await api('/api/post',{{body}});
           if(r.ok)location.reload();else alert(r.error||'Error')}}
         async function sendChat(){{if(!needProfile())return;
           const body=$('chat-txt').value.trim();if(!body)return;
-          const r=await api('/api/chat',{{name:prof.username,country:flagOf(),
-            avatar:prof.avatar&&prof.avatar.startsWith('data:')?'':(prof.avatar||''),body}});
+          const r=await api('/api/chat',{{body}});
           if(r.ok){{sessionStorage.setItem('zyn_gv_tab','chat');location.reload()}}
           else alert(r.error||'Error')}}
         paint();
-        if(new URLSearchParams(location.search).get('tab')==='signin')show('signin');
+        if(SIGNED_IN&&!prof.username&&localProf.username&&!sessionStorage.getItem('zyn_gv_migrated')){{
+          sessionStorage.setItem('zyn_gv_migrated','1');
+          api('/api/profile',{{username:localProf.username,country:localProf.country||'',
+            bio:localProf.bio||'',avatar:localProf.avatar||''}}).then(r=>{{if(r.ok)location.reload()}})}}
+        const tabParam=new URLSearchParams(location.search).get('tab');
+        if(tabParam)show(tabParam);
         const t=sessionStorage.getItem('zyn_gv_tab');
         if(t){{sessionStorage.removeItem('zyn_gv_tab');show(t)}}
         </script>"""
@@ -701,20 +786,41 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path in ("/api/post", "/api/chat", "/api/redeem"):
+        if u.path in ("/api/post", "/api/chat", "/api/redeem", "/api/profile"):
             n = int(self.headers.get("Content-Length", 0))
             try: d = json.loads(self.rfile.read(n).decode() or "{}")
             except Exception: d = {}
-            name = str(d.get("name", "")).strip()[:30]
             body = str(d.get("body", "")).strip()[:500]
-            country = str(d.get("country", "")).strip()[:8]
-            avatar = str(d.get("avatar", "")).strip()[:40]
-            if avatar and not re.fullmatch(r"#[0-9a-fA-F]{6}", avatar): avatar = ""
             def jout(obj, code=200):
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers(); self.wfile.write(json.dumps(obj).encode())
+            me = self.current_user()
+            if not me: return jout({"ok": False, "error": "Sign in first."}, 401)
+            if u.path == "/api/profile":
+                username = str(d.get("username", "")).strip()[:30]
+                country_p = str(d.get("country", "")).strip()[:40]
+                bio = str(d.get("bio", "")).strip()[:160]
+                avatar_p = str(d.get("avatar", "")).strip()
+                if not username: return jout({"ok": False, "error": "Write a username first."}, 400)
+                if avatar_p and not re.fullmatch(r"#[0-9a-fA-F]{6}", avatar_p) and not (
+                        avatar_p.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))
+                        and len(avatar_p) <= 150000):
+                    return jout({"ok": False, "error": "Invalid photo."}, 400)
+                c = db()
+                if me["is_admin"]:
+                    c.execute("INSERT INTO settings(k,v) VALUES('admin_profile',?) "
+                              "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                              (json.dumps({"username": username, "country": country_p,
+                                           "bio": bio, "avatar": avatar_p}),))
+                else:
+                    c.execute("UPDATE users SET username=?,country=?,bio=?,avatar=? WHERE id=?",
+                              (username, country_p, bio, avatar_p, me["id"]))
+                c.commit(); c.close(); return jout({"ok": True})
+            name = me["username"].strip()
             if not name: return jout({"ok": False, "error": "Set a username in Profile first."}, 400)
+            country = (me["country"] or "").split(" ")[0][:8]
+            avatar = me["avatar"] or "" 
             c = db()
             if u.path == "/api/redeem":
                 code = str(d.get("code", "")).strip().upper()[:40]
@@ -732,6 +838,8 @@ class H(BaseHTTPRequestHandler):
             c.commit(); c.close(); return jout({"ok": True})
         f = self.form()
         if u.path == "/enter":
+            if not self.current_user():
+                return self.redirect("/?tab=signin&msg=" + quote("Sign in first."))
             name, contact = f.get("name","").strip(), f.get("contact","").strip().lower()
             if not name or not contact: return self.redirect("/?msg=" + quote("Completa nombre y contacto"))
             c = db()
@@ -744,13 +852,49 @@ class H(BaseHTTPRequestHandler):
             except sqlite3.IntegrityError:
                 msg = "⚠️ Ya participaste en este sorteo con ese contacto."
             c.close(); return self.redirect("/?msg=" + quote(msg))
+        if u.path == "/register":
+            email = f.get("email","").strip().lower()
+            username = f.get("username","").strip()[:30]
+            pw = f.get("password","")
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(pw) < 6 or not username:
+                return self.redirect("/?tab=signin&msg=" + quote("Completa username, email válido y contraseña de 6+ caracteres."))
+            if ADMIN_EMAIL and email == ADMIN_EMAIL:
+                return self.redirect("/?tab=signin&msg=" + quote("Ese email es del admin: inicia sesión."))
+            c = db()
+            try:
+                cur = c.execute("INSERT INTO users(email,pass_hash,username,created_at) VALUES(?,?,?,?)",
+                                (email, hash_pw(pw), username, int(time.time())))
+                c.commit(); uid = cur.lastrowid
+            except sqlite3.IntegrityError:
+                c.close()
+                return self.redirect("/?tab=signin&msg=" + quote("Ese email ya tiene cuenta: inicia sesión."))
+            c.close()
+            exp = str(int(time.time()) + 30*86400)
+            cookie = f"{uid}.{exp}.{sign(f'user:{uid}:{exp}')}"
+            return self.redirect("/?tab=profile",
+                {"Set-Cookie": f"zyn_user={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
         if u.path in ("/login", "/admin/login"):
-            ok = (ADMIN_EMAIL and ADMIN_PASSWORD and f.get("email","").strip().lower() == ADMIN_EMAIL
-                  and hmac.compare_digest(f.get("password",""), ADMIN_PASSWORD))
-            if not ok: return self.redirect("/?tab=signin&msg=" + quote("Email o contraseña incorrectos."))
-            return self.redirect("/", {"Set-Cookie": f"zyn_admin={make_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
-        if u.path == "/admin/logout":
-            return self.redirect("/", {"Set-Cookie": "zyn_admin=; Path=/; Max-Age=0"})
+            email = f.get("email","").strip().lower()
+            nxt = f.get("next","")
+            dest = f"/?tab={nxt}" if nxt in ("profile","redeem","feed","chat","news") else "/"
+            if (ADMIN_EMAIL and ADMIN_PASSWORD and email == ADMIN_EMAIL
+                  and hmac.compare_digest(f.get("password",""), ADMIN_PASSWORD)):
+                return self.redirect(dest, {"Set-Cookie": f"zyn_admin={make_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
+            c = db()
+            r = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            c.close()
+            if not r or not check_pw(f.get("password",""), r["pass_hash"]):
+                return self.redirect("/?tab=signin&msg=" + quote("Email o contraseña incorrectos."))
+            exp = str(int(time.time()) + 30*86400)
+            uid = r["id"]
+            cookie = f"{uid}.{exp}.{sign(f'user:{uid}:{exp}')}"
+            if dest == "/" and not r["username"]:
+                dest = "/?tab=profile"
+            return self.redirect(dest,
+                {"Set-Cookie": f"zyn_user={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
+        if u.path in ("/logout", "/admin/logout"):
+            return self.redirect("/", [("Set-Cookie", "zyn_admin=; Path=/; Max-Age=0"),
+                                       ("Set-Cookie", "zyn_user=; Path=/; Max-Age=0")])
         if not self.is_admin(): return self.redirect("/?tab=signin")
         c = db()
         if u.path == "/admin/save":
