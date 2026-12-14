@@ -101,24 +101,34 @@ def valid_cookie(v):
     except Exception:
         return False
 
+
 CSS = """
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#0b0714;color:#f4f0ff}
-a{color:#c9a7ff}header{padding:28px 18px;text-align:center;background:radial-gradient(600px 220px at 50% -40px,#5b21b6aa,transparent)}
-h1{margin:0;font-size:34px;letter-spacing:2px}h1 span{color:#fbbf24}.sub{color:#b7a8d9}
-.wrap{max-width:920px;margin:auto;padding:16px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
-.card{background:#17102a;border:1px solid #35245e;border-radius:18px;padding:18px;box-shadow:0 10px 30px #0008}
-.prize{font-size:22px;color:#fbbf24;font-weight:800}.muted{color:#b7a8d9;font-size:14px}
-input,textarea,select{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #43307a;background:#0f0a1f;color:#fff}
-button,.btn{display:inline-block;padding:12px 18px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;font-weight:800;cursor:pointer;text-decoration:none}
-.btn2{background:#2a1c4d}.win{background:#14532d;border-radius:12px;padding:10px;font-weight:800}
-table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #35245e;text-align:left}
-.msg{background:#2a1c4d;border-radius:12px;padding:12px;margin:12px 0}.err{background:#7f1d1d}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
-.big{font-size:28px;font-weight:900}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#000;color:#fff;padding-bottom:92px}
+a{color:#ff1f4d;text-decoration:none}.wrap{max-width:520px;margin:auto;padding:18px 18px 28px}
+.top{display:flex;align-items:center;gap:12px;padding:18px}.logo{width:44px;height:44px;border-radius:14px;background:#1a050a;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:24px}
+.brand{font-weight:900;font-size:18px}.signed{color:#9ca3af;font-size:13px}.access{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#ff1f4d;color:#fff;display:grid;place-items:center;font-size:20px}
+h1{font-size:42px;line-height:1.02;margin:18px 0 12px;letter-spacing:-1px}.desc{color:#a3a3a3;line-height:1.55;font-size:16px}
+.card{background:#111;border:1px solid #ff1f4d33;border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 12px 30px #000}
+.label{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9ca3af;font-weight:800}
+.badge{display:inline-block;background:#2a0a12;color:#ff5c7a;border:1px solid #ff1f4d55;border-radius:999px;padding:5px 10px;font-size:10px;letter-spacing:2px;font-weight:900}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}.stat{background:#111;border:1px solid #262626;border-radius:20px;padding:18px}.big{font-size:30px;font-weight:900}
+button,.btn{display:block;width:100%;padding:16px 18px;border:0;border-radius:16px;background:#ff1f4d;color:#fff;font-weight:900;cursor:pointer;text-decoration:none;text-align:center;font-size:16px;margin:10px 0}
+.btn2{background:#1c1c1c;border:1px solid #333;color:#fff}.prize{font-size:24px;color:#ff1f4d;font-weight:900}.muted{color:#a3a3a3;font-size:14px;line-height:1.5}
+input,textarea,select{width:100%;padding:15px;margin:8px 0 14px;border-radius:14px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
+.win{background:#2a0a12;border:1px solid #ff1f4d;border-radius:14px;padding:12px;font-weight:900}
+.msg{background:#1c1c1c;border:1px solid #ff1f4d55;border-radius:16px;padding:14px;margin:12px 0}.err{background:#2a0a12}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #262626;text-align:left}
+.empty{text-align:center;padding:34px 20px}.empty .ico{width:64px;height:64px;margin:auto;border-radius:18px;background:#2a0a12;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:30px}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#050505f2;border-top:1px solid #262626;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;backdrop-filter:blur(12px)}
+.bottom button{background:none;margin:0;padding:10px 2px 12px;border-radius:0;color:#8b8b8b;font-size:10px;letter-spacing:1px}.bottom button span{display:block;font-size:21px;margin-bottom:4px}.bottom button.on{color:#ff1f4d}
+section{display:none}section.on{display:block}.step{display:flex;gap:12px;margin:14px 0}.num{width:30px;height:30px;border-radius:50%;background:#ff1f4d;display:grid;place-items:center;font-weight:900;flex:none}
+.search{border-radius:999px!important;padding-left:20px!important}
+@media(min-width:700px){.wrap{max-width:620px}h1{font-size:54px}}
 """
 
+
 def page(title, body):
-    return f"<!doctype html><html lang=es><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{esc(title)}</title><style>{CSS}</style></head><body>{body}</body></html>".encode()
+    return f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{esc(title)}</title><style>{CSS}</style></head><body>{body}</body></html>".encode()
 
 def fmt_date(ts):
     return time.strftime("%d/%m/%Y %H:%M", time.localtime(ts)) if ts else "—"
@@ -318,42 +328,94 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "text/csv")
             self.send_header("Content-Disposition", "attachment; filename=participantes.csv")
             self.end_headers(); return self.wfile.write(data)
-        # público
+        # público — diseño exacto referencia giveawayhuby (oscuro/rojo, nav inferior 6)
         c = db()
         gs = c.execute("SELECT * FROM giveaways ORDER BY status='active' DESC, id DESC").fetchall()
+        total_entries = c.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
         cards = ""
         for g in gs:
             n = c.execute("SELECT COUNT(*) FROM entries WHERE giveaway_id=?", (g["id"],)).fetchone()[0]
             win = ""
             if g["winner_entry"]:
                 w = c.execute("SELECT name FROM entries WHERE id=?", (g["winner_entry"],)).fetchone()
-                if w: win = f"<div class=win>🏆 Ganador: {esc(w[0])}</div>"
+                if w: win = f"<div class=win>🏆 Winner: {esc(w[0])}</div>"
             form = ""
             if g["status"] == "active" and not g["winner_entry"]:
                 form = f"""<form method=post action=/enter>
                 <input type=hidden name=gid value={g['id']}>
-                <input name=name placeholder='Tu nombre' required maxlength=60>
-                <input name=contact placeholder='Telegram @usuario o correo' required maxlength=80>
-                <button>🎁 Participar gratis</button></form>"""
-            cards += f"""<div class=card><div class=muted>{'🟢 ACTIVO' if g['status']=='active' else '🔴 CERRADO'} · {n} participantes</div>
+                <input name=name placeholder='Your name' required maxlength=60>
+                <input name=contact placeholder='Telegram @username or email' required maxlength=80>
+                <button>🎁 Enter giveaway</button></form>"""
+            cards += f"""<div class=card><span class=badge>{'ACTIVE' if g['status']=='active' and not g['winner_entry'] else 'CLOSED'}</span>
+            <span class=muted> · {n} entries</span>
             <h2>{esc(g['title'])}</h2><div class=prize>{esc(g['prize'])}</div>
-            <p class=muted>{esc(g['description'])}</p><p class=muted>Termina: {fmt_date(g['ends_at'])}</p>{win}{form}</div>"""
+            <p class=muted>{esc(g['description'])}</p><p class=muted>Ends: {fmt_date(g['ends_at'])}</p>{win}{form}</div>"""
         c.close()
         msg = f"<div class='msg'>{esc(q['msg'])}</div>" if q.get("msg") else ""
-        body = f"""<header><h1>🎁 ZYN <span>GIVEAWAY</span> HUB</h1><p class=sub>Sorteos gratis · Ganadores anunciados aquí</p></header>
-        <div class=wrap>{msg}<div class=grid>{cards or '<p>No hay sorteos todavía.</p>'}</div>
-        <p class=muted style='text-align:center;margin-top:24px'><a href=/admin>Admin</a></p></div>"""
-        self.send_html(page("ZYN Giveaway Hub", body))
+        signin = """<div class=card><div class=label>Welcome back</div><h2 style='font-size:34px;margin:10px 0'>Sign in</h2>
+        <form method=post action=/admin/login>
+        <label class=label>Email</label><input name=email type=email required autocomplete=username placeholder='you@email.com'>
+        <label class=label>Password</label><input name=password type=password required autocomplete=current-password placeholder='••••••••'>
+        <p style='text-align:right'><a href='#'>Forgot password?</a></p>
+        <button>Sign in</button></form>
+        <p class=muted style='text-align:center'>New here? <a href='#' onclick="show('home');return false">Create account</a></p></div>"""
+        body = f"""
+        <div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Signed out</div></div>
+        <a class=access href='#' onclick="show('signin');return false" aria-label='Sign in'>↪</a></div>
+        <div class=wrap>{msg}
+        <section id=home class=on>
+          <div class=label>Dashboard</div>
+          <h1>Win CPM<br>rewards.</h1>
+          <p class=desc>Join giveaways, redeem codes and connect with the CPM community. Winners are announced right here.</p>
+          <div class=card><div class=row style='justify-content:space-between'><div><div class=label>Guest</div><h2 style='margin:8px 0'>Not signed in</h2><p class=muted>Sign in to complete your profile.</p></div><span class=badge>INCOMPLETE</span></div></div>
+          <div class=stats><div class=stat><div class=big>0</div><div class=label>Posts</div></div>
+          <div class=stat><div class=big>0</div><div class=label>Messages</div></div></div>
+          <button onclick="show('signin')">Redeem code</button>
+          <button class=btn2 onclick="show('feed')">Community feed</button>
+          <div class=label style='margin-top:26px'>Active giveaways</div>
+          {cards or '<div class=card><p class=muted>No giveaways yet.</p></div>'}
+          <div class=card><div class=label>Getting started</div>
+            <div class=step><div class=num>1</div><div><b>Sign in</b><div class=muted>Create your account or sign in.</div></div></div>
+            <div class=step><div class=num>2</div><div><b>Enter a giveaway</b><div class=muted>Pick an active giveaway and enter free.</div></div></div>
+            <div class=step><div class=num>3</div><div><b>Win rewards</b><div class=muted>Winners are announced on the giveaway card.</div></div></div>
+          </div>
+        </section>
+        <section id=profile><div class=label>Profile</div><h1>Profile</h1>
+          <div class=card empty><div class=ico>👤</div><h2>You're browsing as a guest</h2><p class=muted>Sign in to see your profile, entries and rewards.</p>
+          <button onclick="show('signin')">Sign in to continue</button></div></section>
+        <section id=redeem><div class=label>Redeem</div><h1>Redeem code</h1>{signin}</section>
+        <section id=feed><div class=label>Community</div><h1>Feed</h1>
+          <input class=search placeholder='Search posts or people…'>
+          <div class=card empty><div class=ico>💬</div><h2>No posts yet</h2><p class=muted>Be the first to share something with the community</p></div></section>
+        <section id=chat><div class=label>Chat</div><h1>Chat</h1>{signin}</section>
+        <section id=news><div class=label>Announcements</div><h1>News</h1>
+          <div class=card empty><div class=ico>📰</div><h2>No news yet</h2><p class=muted>Announcements will appear here</p></div></section>
+        <section id=signin>{signin}</section>
+        <p class=muted style='text-align:center'><a href=/admin>Admin</a> · ZYN</p>
+        </div>
+        <nav class=bottom>
+          <button data-t=home class=on onclick="show('home')"><span>⌂</span>HOME</button>
+          <button data-t=profile onclick="show('profile')"><span>👤</span>PROFILE</button>
+          <button data-t=redeem onclick="show('redeem')"><span>🎟️</span>REDEEM</button>
+          <button data-t=feed onclick="show('feed')"><span>▦</span>FEED</button>
+          <button data-t=chat onclick="show('chat')"><span>💬</span>CHAT</button>
+          <button data-t=news onclick="show('news')"><span>📰</span>NEWS</button>
+        </nav>
+        <script>
+        function show(id){{document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===id));
+        document.querySelectorAll('.bottom button').forEach(x=>x.classList.toggle('on',x.dataset.t===id));window.scrollTo(0,0)}}
+        </script>"""
+        self.send_html(page("CPM Giveaway Hub", body))
 
     def admin(self, q):
         if not self.is_admin():
             err = "<div class='msg err'>Gmail o contraseña incorrectos.</div>" if q.get("err") else ""
             body = f"""<div class=wrap style='max-width:420px;margin-top:8vh'><div class=card>
-            <h2>🔐 Admin Panel</h2>{err}
+            <div class=label>Admin</div><h2 style='font-size:34px'>Sign in</h2>{err}
             <form method=post action=/admin/login>
-            <label class=muted>Gmail</label><input name=email type=email required autocomplete=username>
-            <label class=muted>Contraseña de admin</label><input name=password type=password required autocomplete=current-password>
-            <button style='width:100%'>Entrar</button></form></div></div>"""
+            <label class=label>Gmail</label><input name=email type=email required autocomplete=username>
+            <label class=label>Admin password</label><input name=password type=password required autocomplete=current-password>
+            <button>Sign in</button></form></div></div>"""
             return self.send_html(page("Admin — ZYN Giveaway", body))
         c = db()
         gs = c.execute("SELECT * FROM giveaways ORDER BY id DESC").fetchall()
@@ -383,7 +445,7 @@ class H(BaseHTTPRequestHandler):
               <button>Guardar</button></form></details></div>"""
         c.close()
         msg = f"<div class=msg>{esc(q['msg'])}</div>" if q.get("msg") else ""
-        body = f"""<header><h1>🎁 ZYN <span>ADMIN</span></h1></header><div class=wrap>{msg}
+        body = f"""<div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Admin Panel</div></div></div><div class=wrap>{msg}
         <div class=stats><div class=card><div class=big>{len(gs)}</div>Sorteos</div>
         <div class=card><div class=big>{total_e}</div>Participantes</div>
         <div class=card><a class=btn href=/admin/export>⬇️ Exportar CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Keys/subs viejas (migración GG)</a><br><br><a class='btn btn2' href=/admin/logout>Salir</a></div></div>
