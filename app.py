@@ -46,6 +46,49 @@ def init():
                   ("Sorteo ZYN", "1 KEY Premium 30 días", "Participa gratis. El ganador se anuncia aquí.", int(time.time())+7*86400, "active", int(time.time())))
     c.commit(); c.close()
 
+
+def old_keys_export():
+    """Keys/subs from the old web DB left on this volume (miniapp.db,
+    or newest backup zip). Only users/keys/codes/tg_users/bindings —
+    no chat/presets/passwords. Admin-only download for GG migration."""
+    import glob, zipfile
+    tables = ("users", "keys", "codes", "tg_users", "device_key_bindings")
+    def dump(path):
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        c.row_factory = sqlite3.Row
+        try:
+            have = {r[0] for r in c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if not ({"keys", "users"} & have):
+                return None
+            return {tb: [dict(r) for r in c.execute(f"SELECT * FROM {tb}")]
+                    if tb in have else [] for tb in tables}
+        finally:
+            c.close()
+    direct = os.path.join(DATA_DIR, "miniapp.db")
+    if os.path.exists(direct):
+        out = dump(direct)
+        if out:
+            return out
+    for zpath in sorted(glob.glob(os.path.join(DATA_DIR, "backups", "*.zip")),
+                        reverse=True):
+        try:
+            with zipfile.ZipFile(zpath) as zf:
+                for name in zf.namelist():
+                    if name.lower().endswith("miniapp.db"):
+                        tmp = os.path.join(DATA_DIR, ".old-miniapp.db")
+                        with open(tmp, "wb") as fh:
+                            fh.write(zf.read(name))
+                        try:
+                            out = dump(tmp)
+                        finally:
+                            os.unlink(tmp)
+                        if out:
+                            return out
+        except Exception:
+            continue
+    return None
+
 def esc(s): return html.escape(str(s or ""))
 def sign(v): return hmac.new(SECRET, v.encode(), hashlib.sha256).hexdigest()
 def make_cookie():
@@ -255,6 +298,17 @@ class H(BaseHTTPRequestHandler):
                                               "bot_configured": bool(BOT_TOKEN), "webapp_url": bool(webapp_url())}).encode())
         if u.path == "/admin":
             return self.admin(q)
+        if u.path == "/admin/old-keys-export":
+            if not self.is_admin(): return self.redirect("/admin")
+            out = old_keys_export()
+            if not out:
+                return self.send_html(page("Sin DB vieja",
+                    "<div class=wrap><div class=card>No se encontró la base "
+                    "vieja (miniapp.db) en el volumen.</div></div>"), 404)
+            data = json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Disposition", "attachment; filename=zyn-old-keys.json")
+            self.end_headers(); return self.wfile.write(data)
         if u.path == "/admin/export":
             if not self.is_admin(): return self.redirect("/admin")
             c = db(); rows = c.execute("SELECT g.title,e.name,e.contact,e.created_at FROM entries e JOIN giveaways g ON g.id=e.giveaway_id ORDER BY e.id").fetchall(); c.close()
@@ -332,7 +386,7 @@ class H(BaseHTTPRequestHandler):
         body = f"""<header><h1>🎁 ZYN <span>ADMIN</span></h1></header><div class=wrap>{msg}
         <div class=stats><div class=card><div class=big>{len(gs)}</div>Sorteos</div>
         <div class=card><div class=big>{total_e}</div>Participantes</div>
-        <div class=card><a class=btn href=/admin/export>⬇️ Exportar CSV</a><br><br><a class='btn btn2' href=/admin/logout>Salir</a></div></div>
+        <div class=card><a class=btn href=/admin/export>⬇️ Exportar CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Keys/subs viejas (migración GG)</a><br><br><a class='btn btn2' href=/admin/logout>Salir</a></div></div>
         <div class=card style='margin:14px 0'><h3>➕ Nuevo sorteo</h3><form method=post action=/admin/save>
         <input name=title placeholder='Título' required><input name=prize placeholder='Premio' required>
         <textarea name=description placeholder='Descripción'></textarea>
