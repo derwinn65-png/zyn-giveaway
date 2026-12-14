@@ -31,9 +31,42 @@ def webapp_url():
     return ("https://" + d) if d else ""
 
 def db():
-    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
+    c = sqlite3.connect(DB, timeout=15); c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
+    c.execute("PRAGMA foreign_keys=ON")
+    c.execute("PRAGMA busy_timeout=15000")
+    c.execute("PRAGMA synchronous=NORMAL")
     return c
+
+def clean_color(v, default=""):
+    v=(v or "").strip()
+    return v if re.fullmatch(r"#[0-9a-fA-F]{6}", v) else default
+
+def rich_text(v):
+    out=esc(v)
+    colors={"red":"#ff2e63","pink":"#ff5c7a","orange":"#ff8a00","gold":"#ffc400","yellow":"#ffe600",
+            "green":"#00e676","cyan":"#00e5ff","blue":"#2979ff","purple":"#b388ff","violet":"#7c4dff","white":"#ffffff"}
+    for name,hexv in colors.items():
+        out=re.sub(r"\["+name+r"\](.*?)\[/"+name+r"\]",
+                   lambda m, h=hexv: f"<span style='color:{h};font-weight:800'>{m.group(1)}</span>",
+                   out, flags=re.I|re.S)
+    out=re.sub(r"\[(#[0-9a-fA-F]{6})\](.*?)\[/#\]",
+               r"<span style='color:\1;font-weight:800'>\2</span>", out, flags=re.S)
+    out=re.sub(r"\[rainbow\](.*?)\[/rainbow\]",
+               r"<span class=rainbow-text>\1</span>", out, flags=re.I|re.S)
+    out=re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out, flags=re.S)
+    return out.replace("\n","<br>")
+
+def color_field(name, label, value="#ff2e63"):
+    value=clean_color(value,"#ff2e63")
+    swatches="".join(
+        f"<button type=button class=swatch style='background:{c}' title='{c}' "
+        f"onclick=\"var l=this.closest('label');l.querySelector('input[type=color]').value='{c}';"
+        f"l.querySelector('.color-preview').style.color='{c}'\"></button>"
+        for c in ["#ff2e63","#ff8a00","#ffc400","#00e676","#00e5ff","#2979ff","#b388ff","#ffffff"])
+    return (f"<label class=color-label><span class=color-preview style='color:{value}'>{label}</span>"
+            f"<span class=color-row><input type=color name={name} value='{value}' "
+            f"oninput=\"this.closest('label').querySelector('.color-preview').style.color=this.value\">{swatches}</span></label>")
 
 def init():
     c = db()
@@ -59,7 +92,16 @@ def init():
     CREATE TABLE IF NOT EXISTS entries(
       id INTEGER PRIMARY KEY, giveaway_id INTEGER, name TEXT, contact TEXT,
       created_at INTEGER, UNIQUE(giveaway_id, contact));
+    CREATE INDEX IF NOT EXISTS idx_entries_giveaway ON entries(giveaway_id);
+    CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_chat_created ON chat(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
     """)
+    cols={r[1] for r in c.execute("PRAGMA table_info(giveaways)")}
+    for col,ddl in [("title_color","TEXT DEFAULT '#ffffff'"),("prize_color","TEXT DEFAULT '#ff2e63'"),
+                    ("desc_color","TEXT DEFAULT '#a8a8a8'")]:
+        if col not in cols:
+            c.execute(f"ALTER TABLE giveaways ADD COLUMN {col} {ddl}")
     if c.execute("SELECT COUNT(*) FROM giveaways").fetchone()[0] == 0:
         c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at) VALUES(?,?,?,?,?,?)",
                   ("ZYN Giveaway", "1 Premium KEY (30 days)", "Enter for free. The winner is announced here.", int(time.time())+7*86400, "active", int(time.time())))
@@ -186,6 +228,27 @@ section{display:none}section.on{display:block}
 .post-form{display:flex;gap:10px}.post-form textarea{margin:0;min-height:72px;resize:vertical}
 .news-box{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:9px;padding:13px 14px;color:#c9c9c9;font-size:14px}
 svg{display:block;stroke-linecap:round;stroke-linejoin:round}
+.rainbow-text{background:linear-gradient(90deg,#ff2e63,#ff8a00,#ffe600,#00e676,#00e5ff,#7c4dff,#ff2e63);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:900;animation:rainbow-move 3s linear infinite}
+@keyframes rainbow-move{to{background-position:200% 0}}
+.admin-hero{background:linear-gradient(135deg,#2a0a2e,#16040a 55%,#04202a);border:1px solid #ff2e6355;border-radius:14px;padding:16px;margin:10px 0}
+.admin-hero h1{margin:0;font-size:26px}
+.admin-nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
+.admin-nav a{flex:none;padding:8px 12px;border:1px solid #333;border-radius:999px;color:#fff;background:#141416;font-size:12px;font-weight:800}
+.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.stat-card{border-radius:12px;padding:14px;border:1px solid #333;background:#111113}
+.stat-card .num{font-size:26px;font-weight:900;line-height:1}
+.stat-card .lab{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#bbb;margin-top:6px}
+.c-pink{color:#ff5c7a}.c-cyan{color:#00e5ff}.c-gold{color:#ffc400}.c-green{color:#00e676}.c-violet{color:#b388ff}.c-blue{color:#5aa2ff}.c-orange{color:#ff8a00}
+.color-label{display:block;margin:8px 0 12px;font-size:13px;font-weight:800}
+.color-row{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap}
+.color-row input[type=color]{width:52px;height:38px;padding:2px;margin:0;flex:none;cursor:pointer}
+.swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid #ffffff55;box-shadow:none;flex:none}
+.help{font-size:12px;color:#aaa;line-height:1.6;background:#141416;border:1px dashed #444;border-radius:9px;padding:10px 12px;margin:8px 0}
+.help code{color:#00e5ff}
+.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
+.badge-active{background:#06351f;color:#00e676;border:1px solid #00e67666}
+.badge-closed{background:#35101c;color:#ff5c7a;border:1px solid #ff2e6366}
+.db-table td:first-child{color:#00e5ff;font-weight:800}
 """
 
 
@@ -412,6 +475,22 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Disposition", "attachment; filename=zyn-old-keys.json")
             self.end_headers(); return self.wfile.write(data)
+        if u.path == "/admin/db-backup":
+            if not self.is_admin(): return self.redirect("/?tab=signin")
+            import tempfile
+            fd,tmp=tempfile.mkstemp(suffix=".db"); os.close(fd)
+            try:
+                src=db(); dst=sqlite3.connect(tmp)
+                with dst: src.backup(dst)
+                dst.close(); src.close()
+                with open(tmp,"rb") as fh: data=fh.read()
+            finally:
+                try: os.unlink(tmp)
+                except OSError: pass
+            self.send_response(200); self.send_header("Content-Type","application/octet-stream")
+            self.send_header("Content-Disposition","attachment; filename=zyn-giveaway-backup.db")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers(); return self.wfile.write(data)
         if u.path == "/admin/export":
             if not self.is_admin(): return self.redirect("/?tab=signin")
             c = db(); rows = c.execute("SELECT g.title,e.name,e.contact,e.created_at FROM entries e JOIN giveaways g ON g.id=e.giveaway_id ORDER BY e.id").fetchall(); c.close()
@@ -431,6 +510,8 @@ class H(BaseHTTPRequestHandler):
         n_chat = c.execute("SELECT COUNT(*) FROM chat").fetchone()[0]
         ann_row = c.execute("SELECT v FROM settings WHERE k='announcement'").fetchone()
         announcement = ann_row[0] if ann_row else ""
+        ann_color_row = c.execute("SELECT v FROM settings WHERE k='announcement_color'").fetchone()
+        announcement_color = clean_color(ann_color_row[0] if ann_color_row else "", "#f5f5f5")
         cards = ""
         for g in gs:
             n = c.execute("SELECT COUNT(*) FROM entries WHERE giveaway_id=?", (g["id"],)).fetchone()[0]
@@ -449,8 +530,9 @@ class H(BaseHTTPRequestHandler):
                 <button>🎁 Enter giveaway</button></form>"""
             cards += f"""<div class=card><span class=eyebrow>{'ACTIVE' if g['status']=='active' and not g['winner_entry'] else 'CLOSED'}</span>
             <span class=muted> · {n} entries</span>
-            <h2 style='margin:10px 0 6px'>{esc(g['title'])}</h2><div class=prize>{esc(g['prize'])}</div>
-            <p class=muted>{esc(g['description'])}</p><p class=muted>Ends: {fmt_date(g['ends_at'])}</p>{win}{form}</div>"""
+            <h2 style='margin:10px 0 6px;color:{clean_color(g['title_color'],"#ffffff")}'>{rich_text(g['title'])}</h2>
+            <div class=prize style='color:{clean_color(g['prize_color'],"#ff2e63")}'>{rich_text(g['prize'])}</div>
+            <p class=muted style='color:{clean_color(g['desc_color'],"#a8a8a8")}'>{rich_text(g['description'])}</p><p class=muted>Ends: {fmt_date(g['ends_at'])}</p>{win}{form}</div>"""
         def dstr(ts): return time.strftime("%d %b", time.localtime(ts)).lower() if ts else ""
         def av(name, avatar, cls="avatar sm"):
             if avatar and (avatar.startswith("data:image") or avatar.startswith("http")):
@@ -631,7 +713,7 @@ class H(BaseHTTPRequestHandler):
         </section>
         <section id=news>
           <div class=eyebrow>Announcement</div><h1>Official update</h1>
-          <div class=news-box>{esc(announcement) if announcement else 'No active announcement.'}</div>
+          <div class=news-box style='color:{announcement_color}'>{rich_text(announcement) if announcement else 'No active announcement.'}</div>
         </section>
         </div>
         <nav class=bottom>
@@ -691,14 +773,21 @@ class H(BaseHTTPRequestHandler):
           $('pf-msg').textContent='✅ Profile saved.';show('home');
         }}
         function pickPreset(el){{prof.avatar=el.dataset.bg;
-          document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('sel',x===el));paint()}}
-        function removePhoto(){{prof.avatar='';paint()}}
-        function uploadPhoto(inp){{const f=inp.files[0];if(!f)return;
-          const img=new Image();img.onload=()=>{{const cv=document.createElement('canvas');
-          cv.width=cv.height=256;const s=Math.min(img.width,img.height);
-          cv.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
-          prof.avatar=cv.toDataURL('image/jpeg',.85);paint()}};
-          img.src=URL.createObjectURL(f)}}
+          document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('sel',x===el));paint();if(prof.username)saveProfile()}}
+        function removePhoto(){{prof.avatar='';paint();if(prof.username)saveProfile()}}
+        async function uploadPhoto(inp){{const f=inp.files[0];if(!f)return;
+          $('pf-msg').textContent='Uploading photo...';
+          try{{let bmp;try{{bmp=await createImageBitmap(f,{{imageOrientation:'from-image'}})}}
+            catch(e){{bmp=await createImageBitmap(f)}}
+            const cv=document.createElement('canvas');cv.width=cv.height=320;
+            const s=Math.min(bmp.width,bmp.height),ctx=cv.getContext('2d');
+            ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+            ctx.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,320,320);
+            prof.avatar=cv.toDataURL('image/jpeg',.88);paint();
+            if(prof.username||$('pf-user').value.trim()){{await saveProfile()}}
+            else $('pf-msg').textContent='Photo ready. Write a username and tap Save profile.'}}
+          catch(e){{$('pf-msg').textContent='That photo could not be read. Try a JPG or PNG.'}}
+          inp.value=''}}
         function needProfile(){{if(!SIGNED_IN){{show('signin');return false}}
           if(prof.username)return true;
           alert('Set a username in Profile first.');show('profile');return false}}
@@ -733,60 +822,128 @@ class H(BaseHTTPRequestHandler):
 
     def admin(self, q):
         if not self.is_admin():
-            # Panel invisible sin sesión: a la web, a iniciar sesión.
             return self.redirect("/?tab=signin")
         c = db()
         gs = c.execute("SELECT * FROM giveaways ORDER BY id DESC").fetchall()
-        total_e = c.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+        counts = {t: c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                  for t in ("giveaways","entries","users","redeem_codes","posts","chat")}
+        codes_claimed = c.execute("SELECT COUNT(*) FROM redeem_codes WHERE claimed_by<>''").fetchone()[0]
+        integrity = c.execute("PRAGMA integrity_check").fetchone()[0]
+        try: db_kb = round(os.path.getsize(DB)/1024)
+        except OSError: db_kb = 0
         rows = ""
         for g in gs:
             entries = c.execute("SELECT * FROM entries WHERE giveaway_id=? ORDER BY id DESC", (g["id"],)).fetchall()
             win_name = ""
             if g["winner_entry"]:
                 w = c.execute("SELECT name,contact FROM entries WHERE id=?", (g["winner_entry"],)).fetchone()
-                if w: win_name = f"🏆 {esc(w[0])} ({esc(w[1])})"
+                if w: win_name = f"<div class=win>🏆 Winner: {esc(w[0])} ({esc(w[1])})</div>"
             erows = "".join(f"<tr><td>{esc(e['name'])}</td><td>{esc(e['contact'])}</td><td>{fmt_date(e['created_at'])}</td>"
                             f"<td><form method=post action=/admin/entry/delete><input type=hidden name=id value={e['id']}><button class=btn2>🗑️</button></form></td></tr>" for e in entries)
-            rows += f"""<div class=card style='margin:14px 0'><h3>{esc(g['title'])} — <span class=prize>{esc(g['prize'])}</span></h3>
-            <p class=muted>{g['status']} · {len(entries)} entries · ends {fmt_date(g['ends_at'])} {win_name}</p>
+            badge = "badge-active" if g["status"]=="active" and not g["winner_entry"] else "badge-closed"
+            rows += f"""<div class=card style='margin:14px 0'>
+            <span class='badge2 {badge}'>{esc(g['status'].upper())}</span>
+            <h3 style='color:{clean_color(g['title_color'],"#ffffff")}'>{rich_text(g['title'])} — <span style='color:{clean_color(g['prize_color'],"#ff2e63")}'>{rich_text(g['prize'])}</span></h3>
+            <p class=muted>{len(entries)} entries · ends {fmt_date(g['ends_at'])}</p>{win_name}
             <div class=row>
               <form method=post action=/admin/draw><input type=hidden name=id value={g['id']}><button>🎲 Pick winner</button></form>
               <form method=post action=/admin/toggle><input type=hidden name=id value={g['id']}><button class=btn2>{'Close' if g['status']=='active' else 'Open'}</button></form>
               <form method=post action=/admin/delete onsubmit="return confirm('Delete this giveaway and its entries?')"><input type=hidden name=id value={g['id']}><button class=btn2>🗑️ Delete</button></form>
             </div>
             <details><summary>Entries ({len(entries)})</summary><table>{erows or '<tr><td>No entries yet</td></tr>'}</table></details>
-            <details><summary>Edit</summary><form method=post action=/admin/save>
+            <details><summary>✏️ Edit + 🎨 colors</summary><form method=post action=/admin/save>
               <input type=hidden name=id value={g['id']}>
-              <input name=title value="{esc(g['title'])}" required><input name=prize value="{esc(g['prize'])}" required>
+              <input name=title value="{esc(g['title'])}" required>
+              {color_field('title_color','🎨 Title color',g['title_color'] or '#ffffff')}
+              <input name=prize value="{esc(g['prize'])}" required>
+              {color_field('prize_color','🎨 Prize color',g['prize_color'] or '#ff2e63')}
               <textarea name=description>{esc(g['description'])}</textarea>
+              {color_field('desc_color','🎨 Description color',g['desc_color'] or '#a8a8a8')}
               <label class=muted>Days left</label><input name=days type=number value=7 min=0>
               <button>Save</button></form></details></div>"""
         ann_r = c.execute("SELECT v FROM settings WHERE k='announcement'").fetchone()
         announcement = ann_r[0] if ann_r else ""
-        codes_html = "<br>".join(
-            f"{esc(r['code'])} → {esc(r['reward'])}" + (f" · claimed by {esc(r['claimed_by'])}" if r['claimed_by'] else " · available")
-            for r in c.execute("SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 30").fetchall()) or "No codes yet."
+        ann_c = c.execute("SELECT v FROM settings WHERE k='announcement_color'").fetchone()
+        announcement_color = clean_color(ann_c[0] if ann_c else "", "#f5f5f5")
+        code_rows = c.execute("SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 30").fetchall()
+        codes_html = "".join(
+            f"<tr><td class=c-gold><b>{esc(r['code'])}</b></td><td>{esc(r['reward'])}</td>"
+            f"<td>{('✅ '+esc(r['claimed_by'])) if r['claimed_by'] else '<span class=c-green>available</span>'}</td>"
+            f"<td><form method=post action=/admin/code/delete><input type=hidden name=id value={r['id']}><button class=btn2>🗑️</button></form></td></tr>"
+            for r in code_rows) or "<tr><td>No codes yet.</td></tr>"
+        user_rows = c.execute("SELECT * FROM users ORDER BY id DESC LIMIT 50").fetchall()
+        users_html = "".join(
+            f"<tr><td><b>{esc(r['username'] or '-')}</b></td><td>{esc(r['email'])}</td><td>{fmt_date(r['created_at'])}</td>"
+            f"<td><form method=post action=/admin/user/delete onsubmit=\"return confirm('Delete this user?')\"><input type=hidden name=id value={r['id']}><button class=btn2>🗑️</button></form></td></tr>"
+            for r in user_rows) or "<tr><td>No users yet.</td></tr>"
+        def mod_rows(table, action):
+            return "".join(
+                f"<tr><td><b>{esc(r['name'])}</b></td><td>{esc(r['body'][:90])}</td><td>{fmt_date(r['created_at'])}</td>"
+                f"<td><form method=post action={action}><input type=hidden name=id value={r['id']}><button class=btn2>🗑️</button></form></td></tr>"
+                for r in c.execute(f"SELECT * FROM {table} ORDER BY id DESC LIMIT 20").fetchall()
+            ) or "<tr><td>Nothing yet.</td></tr>"
+        posts_html = mod_rows("posts", "/admin/post/delete")
+        chat_html = mod_rows("chat", "/admin/chat/delete")
+        db_rows = "".join(f"<tr><td>{t}</td><td>{counts[t]}</td></tr>" for t in counts)
         c.close()
         msg = f"<div class=msg>{esc(q['msg'])}</div>" if q.get("msg") else ""
-        body = f"""<div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Admin Panel</div></div></div><div class=wrap>{msg}
-        <div class=stats><div class=card><div class=big>{len(gs)}</div>Giveaways</div>
-        <div class=card><div class=big>{total_e}</div>Entries</div>
-        <div class=card><a class=btn href=/admin/export>⬇️ Export CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Old keys/subs (GG migration)</a><br><br><a class='btn btn2' href=/admin/logout>Log out</a></div></div>
-        <div class=card style='margin:14px 0'><h3>📣 Announcement (NEWS)</h3>
+        help_box = """<div class=help>🎨 <b>Colored letters</b> in title / prize / description / announcement:<br>
+        <code>[red]text[/red]</code> <code>[gold]text[/gold]</code> <code>[cyan]text[/cyan]</code>
+        <code>[green]text[/green]</code> <code>[purple]text[/purple]</code><br>
+        Any color: <code>[#00e5ff]text[/#]</code> · Rainbow: <code>[rainbow]ZYN[/rainbow]</code> · Bold: <code>**text**</code><br>
+        Example: <span class=rainbow-text>ZYN</span> <span style='color:#ffc400;font-weight:800'>PREMIUM</span>
+        <span style='color:#00e5ff;font-weight:800'>KEY</span></div>"""
+        body = f"""<div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Admin Panel</div></div>
+        <a class='access pink' href=/ aria-label='Home'>⌂</a></div><div class=wrap>{msg}
+        <div class=admin-hero><span class=eyebrow>ADMIN</span>
+        <h1><span class=rainbow-text>ZYN</span> <span class=c-pink>Admin</span> <span class=c-cyan>Panel</span></h1>
+        <p class=muted>Database: <b class=c-green>{esc(integrity)}</b> · {db_kb} KB · saved in <code>{esc(DB)}</code></p></div>
+        <div class=admin-nav><a href=#giveaways>🎁 Giveaways</a><a href=#new>➕ New</a><a href=#announcement>📣 News</a>
+        <a href=#codes>🎟️ Codes</a><a href=#users>👤 Users</a><a href=#moderation>🛡️ Feed/Chat</a><a href=#database>🗄️ Database</a></div>
+        <div class=admin-grid>
+          <div class=stat-card><div class='num c-pink'>{counts['giveaways']}</div><div class=lab>Giveaways</div></div>
+          <div class=stat-card><div class='num c-cyan'>{counts['entries']}</div><div class=lab>Entries</div></div>
+          <div class=stat-card><div class='num c-violet'>{counts['users']}</div><div class=lab>Users</div></div>
+          <div class=stat-card><div class='num c-gold'>{counts['redeem_codes']}</div><div class=lab>Codes · {codes_claimed} claimed</div></div>
+          <div class=stat-card><div class='num c-green'>{counts['posts']}</div><div class=lab>Feed posts</div></div>
+          <div class=stat-card><div class='num c-blue'>{counts['chat']}</div><div class=lab>Chat messages</div></div>
+        </div>
+        <div class=card id=announcement><h3 class=c-cyan>📣 Announcement (NEWS)</h3>{help_box}
         <form method=post action=/admin/announcement>
         <textarea name=announcement placeholder='No active announcement.'>{esc(announcement)}</textarea>
-        <button>Save announcement</button></form></div>
-        <div class=card style='margin:14px 0'><h3>🎟️ Redeem code (REDEEM)</h3>
+        {color_field('announcement_color','🎨 Announcement color',announcement_color)}
+        <button>Save announcement</button></form>
+        <p class=muted>Preview:</p><div class=news-box style='color:{announcement_color}'>{rich_text(announcement) if announcement else 'No active announcement.'}</div></div>
+        <div class=card id=codes style='margin:14px 0'><h3 class=c-gold>🎟️ Redeem codes (REDEEM)</h3>
         <form method=post action=/admin/code>
         <input name=code placeholder='CODE' required style='text-transform:uppercase'>
         <input name=reward placeholder='Prize / account details' required>
         <button>Create code</button></form>
-        <p class=muted>{codes_html}</p></div>
-        <div class=card style='margin:14px 0'><h3>➕ New giveaway</h3><form method=post action=/admin/save>
-        <input name=title placeholder='Title' required><input name=prize placeholder='Prize' required>
+        <details open><summary>Codes ({counts['redeem_codes']})</summary><table>{codes_html}</table></details></div>
+        <div class=card id=new style='margin:14px 0'><h3 class=c-green>➕ New giveaway</h3>{help_box}
+        <form method=post action=/admin/save>
+        <input name=title placeholder='Title — try [rainbow]ZYN[/rainbow] Giveaway' required>
+        {color_field('title_color','🎨 Title color','#ffffff')}
+        <input name=prize placeholder='Prize — try [gold]PREMIUM[/gold] KEY' required>
+        {color_field('prize_color','🎨 Prize color','#ff2e63')}
         <textarea name=description placeholder='Description'></textarea>
+        {color_field('desc_color','🎨 Description color','#a8a8a8')}
         <label class=muted>Duration (days)</label><input name=days type=number value=7 min=0>
-        <button>Create giveaway</button></form></div>{rows}</div>"""
+        <button>Create giveaway</button></form></div>
+        <h2 id=giveaways class=c-pink>🎁 Giveaways</h2>{rows or '<div class=card>No giveaways yet.</div>'}
+        <div class=card id=users style='margin:14px 0'><h3 class=c-violet>👤 Users ({counts['users']})</h3>
+        <table>{users_html}</table></div>
+        <div class=card id=moderation style='margin:14px 0'><h3 class=c-blue>🛡️ Moderation</h3>
+        <details><summary>Feed posts ({counts['posts']})</summary><table>{posts_html}</table></details>
+        <details><summary>Chat messages ({counts['chat']})</summary><table>{chat_html}</table></details></div>
+        <div class=card id=database style='margin:14px 0'><h3 class=c-cyan>🗄️ Database</h3>
+        <p class=muted>SQLite on the Railway volume (<code>/data</code>) — giveaways, entries, users, codes, feed and chat survive redeploys. Integrity: <b class=c-green>{esc(integrity)}</b> · Size: {db_kb} KB</p>
+        <table class=db-table><tr><th>Table</th><th>Rows</th></tr>{db_rows}</table><br>
+        <a class=btn href=/admin/db-backup>⬇️ Download database backup (.db)</a><br>
+        <a class='btn btn2' href=/admin/export>⬇️ Export entries CSV</a><br>
+        <a class='btn btn2' href=/admin/old-keys-export>🔑 Old keys/subs (GG migration)</a><br>
+        <a class='btn btn2' href=/admin/logout>Log out</a></div>
+        </div>"""
         self.send_html(page("Admin — ZYN Giveaway", body))
 
     def do_POST(self):
@@ -821,6 +978,8 @@ class H(BaseHTTPRequestHandler):
                 else:
                     c.execute("UPDATE users SET username=?,country=?,bio=?,avatar=? WHERE id=?",
                               (username, country_p, bio, avatar_p, me["id"]))
+                    for t in ("posts","chat"):
+                        c.execute(f"UPDATE {t} SET avatar=? WHERE name=?", (avatar_p, username))
                 c.commit(); c.close(); return jout({"ok": True})
             name = me["username"].strip()
             if not name: return jout({"ok": False, "error": "Set a username in Profile first."}, 400)
@@ -904,12 +1063,15 @@ class H(BaseHTTPRequestHandler):
         c = db()
         if u.path == "/admin/save":
             ends = int(time.time()) + int(f.get("days") or 7) * 86400
+            tc=clean_color(f.get("title_color"),"#ffffff")
+            pc=clean_color(f.get("prize_color"),"#ff2e63")
+            dc=clean_color(f.get("desc_color"),"#a8a8a8")
             if f.get("id"):
-                c.execute("UPDATE giveaways SET title=?,prize=?,description=?,ends_at=? WHERE id=?",
-                          (f["title"], f["prize"], f.get("description",""), ends, f["id"]))
+                c.execute("UPDATE giveaways SET title=?,prize=?,description=?,ends_at=?,title_color=?,prize_color=?,desc_color=? WHERE id=?",
+                          (f["title"], f["prize"], f.get("description",""), ends, tc, pc, dc, f["id"]))
             else:
-                c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at) VALUES(?,?,?,?,?,?)",
-                          (f["title"], f["prize"], f.get("description",""), ends, "active", int(time.time())))
+                c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at,title_color,prize_color,desc_color) VALUES(?,?,?,?,?,?,?,?,?)",
+                          (f["title"], f["prize"], f.get("description",""), ends, "active", int(time.time()), tc, pc, dc))
             c.commit(); msg = "✅ Giveaway saved"
         elif u.path == "/admin/draw":
             es = c.execute("SELECT id,name FROM entries WHERE giveaway_id=?", (f["id"],)).fetchall()
@@ -925,7 +1087,10 @@ class H(BaseHTTPRequestHandler):
             c.execute("DELETE FROM giveaways WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Giveaway deleted"
         elif u.path == "/admin/announcement":
             c.execute("INSERT INTO settings(k,v) VALUES('announcement',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
-                      (f.get("announcement", "").strip()[:500],)); c.commit(); msg = "✅ Announcement saved"
+                      (f.get("announcement", "").strip()[:500],))
+            c.execute("INSERT INTO settings(k,v) VALUES('announcement_color',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                      (clean_color(f.get("announcement_color"),"#f5f5f5"),))
+            c.commit(); msg = "✅ Announcement saved"
         elif u.path == "/admin/code":
             try:
                 c.execute("INSERT INTO redeem_codes(code,reward,created_at) VALUES(?,?,?)",
@@ -935,6 +1100,14 @@ class H(BaseHTTPRequestHandler):
                 msg = "⚠️ That code already exists"
         elif u.path == "/admin/entry/delete":
             c.execute("DELETE FROM entries WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Entry deleted"
+        elif u.path == "/admin/code/delete":
+            c.execute("DELETE FROM redeem_codes WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Code deleted"
+        elif u.path == "/admin/user/delete":
+            c.execute("DELETE FROM users WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ User deleted"
+        elif u.path == "/admin/post/delete":
+            c.execute("DELETE FROM posts WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Post deleted"
+        elif u.path == "/admin/chat/delete":
+            c.execute("DELETE FROM chat WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Message deleted"
         else:
             msg = "?"
         c.close(); self.redirect("/admin?msg=" + quote(msg))
