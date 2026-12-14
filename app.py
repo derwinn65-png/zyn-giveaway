@@ -351,7 +351,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/admin":
             return self.admin(q)
         if u.path == "/admin/old-keys-export":
-            if not self.is_admin(): return self.redirect("/admin")
+            if not self.is_admin(): return self.redirect("/?tab=signin")
             out = old_keys_export()
             if not out:
                 return self.send_html(page("Sin DB vieja",
@@ -362,7 +362,7 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", "attachment; filename=zyn-old-keys.json")
             self.end_headers(); return self.wfile.write(data)
         if u.path == "/admin/export":
-            if not self.is_admin(): return self.redirect("/admin")
+            if not self.is_admin(): return self.redirect("/?tab=signin")
             c = db(); rows = c.execute("SELECT g.title,e.name,e.contact,e.created_at FROM entries e JOIN giveaways g ON g.id=e.giveaway_id ORDER BY e.id").fetchall(); c.close()
             buf = io.StringIO(); w = csv.writer(buf); w.writerow(["sorteo","nombre","contacto","fecha"])
             for r in rows: w.writerow([r[0], r[1], r[2], fmt_date(r[3])])
@@ -421,6 +421,8 @@ class H(BaseHTTPRequestHandler):
             <div class=txt>{esc(m['body'])}</div></div></div>"""
         c.close()
         msg = f"<div class='msg'>{esc(q['msg'])}</div>" if q.get("msg") else ""
+        admin_btn = "<a class=btn href=/admin style='margin:14px 0'>🛠️ Admin Panel</a>" if self.is_admin() else ""
+        is_admin_js = 'true' if self.is_admin() else 'false'
         I = {
          'gift': "<svg width=22 height=22 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><rect x=3 y=8 width=18 height=4/><path d='M5 12v9h14v-9M12 8v13M12 8s-4 0-4-2.5S12 3 12 8zm0 0s4 0 4-2.5S12 3 12 8z'/></svg>",
          'home': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M3 11 12 3l9 8'/><path d='M5 10v11h14V10'/></svg>",
@@ -446,7 +448,8 @@ class H(BaseHTTPRequestHandler):
         body = f"""
         <div class=top><div class=logo>{I['gift']}</div>
         <div><div class=brand>CPM Giveaway Hub</div><div class=signed id=hdr-sub>Signed out</div></div>
-        <button class='access pink' id=hdr-btn onclick="show('profile')" aria-label='Sign in'>{I['out']}</button></div>
+        <button class='access pink' id=hdr-btn onclick="hdrBtn()" aria-label='Sign in'>{I['out']}</button></div>
+        <form id=signout-form method=post action=/admin/logout style='display:none'></form>
         <div class=wrap>{msg}
         <section id=home class=on>
           <div class=eyebrow>Dashboard</div>
@@ -463,6 +466,7 @@ class H(BaseHTTPRequestHandler):
             <button onclick="show('redeem')">{I['gift']} Redeem code</button>
             <button class=btn2 onclick="show('feed')">{I['feed']} Community feed</button>
           </div>
+          {admin_btn}
           <div class=card>
             <div class=gs-title>{I['spark']} Getting started</div>
             <div class=stepbox>Set a username, country flag and a photo or preset avatar in Profile.</div>
@@ -471,6 +475,18 @@ class H(BaseHTTPRequestHandler):
           </div>
           <div class=eyebrow style='margin-top:26px'>Active giveaways</div>
           {cards or '<div class=card><p class=muted>No giveaways yet.</p></div>'}
+        </section>
+        <section id=signin>
+          <div class=eyebrow>Account</div><h1>Sign in</h1>
+          <p class=desc>Sign in to continue.</p>
+          <div class=card>
+            <form method=post action=/login>
+            <label class=label>Email</label>
+            <input name=email type=email required autocomplete=username placeholder='you@email.com'>
+            <label class=label>Password</label>
+            <input name=password type=password required autocomplete=current-password placeholder='Password'>
+            <button>Sign in</button></form>
+          </div>
         </section>
         <section id=profile>
           <div class=eyebrow>Profile</div><h1>Your profile</h1>
@@ -553,6 +569,8 @@ class H(BaseHTTPRequestHandler):
         </nav>
         <script>
         const $=id=>document.getElementById(id);
+        const IS_ADMIN={is_admin_js};
+        function hdrBtn(){{if(IS_ADMIN)document.getElementById('signout-form').submit();else show('signin')}}
         function show(id){{document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===id));
         document.querySelectorAll('.bottom button').forEach(x=>x.classList.toggle('on',x.dataset.t===id));window.scrollTo(0,0)}}
         let prof=JSON.parse(localStorage.getItem('zyn_gv_profile')||'{{}}');
@@ -564,8 +582,8 @@ class H(BaseHTTPRequestHandler):
           el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
         function paint(){{
           const has=!!prof.username;
-          $('hdr-sub').textContent=has?prof.username:'Signed out';
-          $('hdr-btn').classList.toggle('pink',!has);
+          $('hdr-sub').textContent=IS_ADMIN?'Admin':(has?prof.username:'Signed out');
+          $('hdr-btn').classList.toggle('pink',!has&&!IS_ADMIN);
           $('home-title').textContent=has?'Welcome, member':'CPM Giveaway Hub';
           $('home-name').textContent=has?prof.username:'Guest';
           $('home-sub').textContent=has?(prof.country||'Member'):'Not signed in';
@@ -617,6 +635,7 @@ class H(BaseHTTPRequestHandler):
           if(r.ok){{sessionStorage.setItem('zyn_gv_tab','chat');location.reload()}}
           else alert(r.error||'Error')}}
         paint();
+        if(new URLSearchParams(location.search).get('tab')==='signin')show('signin');
         const t=sessionStorage.getItem('zyn_gv_tab');
         if(t){{sessionStorage.removeItem('zyn_gv_tab');show(t)}}
         </script>"""
@@ -624,14 +643,8 @@ class H(BaseHTTPRequestHandler):
 
     def admin(self, q):
         if not self.is_admin():
-            err = "<div class='msg err'>Gmail o contraseña incorrectos.</div>" if q.get("err") else ""
-            body = f"""<div class=wrap style='max-width:420px;margin-top:8vh'><div class=card>
-            <div class=label>Admin</div><h2 style='font-size:34px'>Sign in</h2>{err}
-            <form method=post action=/admin/login>
-            <label class=label>Gmail</label><input name=email type=email required autocomplete=username>
-            <label class=label>Admin password</label><input name=password type=password required autocomplete=current-password>
-            <button>Sign in</button></form></div></div>"""
-            return self.send_html(page("Admin — ZYN Giveaway", body))
+            # Panel invisible sin sesión: a la web, a iniciar sesión.
+            return self.redirect("/?tab=signin")
         c = db()
         gs = c.execute("SELECT * FROM giveaways ORDER BY id DESC").fetchall()
         total_e = c.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
@@ -731,14 +744,14 @@ class H(BaseHTTPRequestHandler):
             except sqlite3.IntegrityError:
                 msg = "⚠️ Ya participaste en este sorteo con ese contacto."
             c.close(); return self.redirect("/?msg=" + quote(msg))
-        if u.path == "/admin/login":
+        if u.path in ("/login", "/admin/login"):
             ok = (ADMIN_EMAIL and ADMIN_PASSWORD and f.get("email","").strip().lower() == ADMIN_EMAIL
                   and hmac.compare_digest(f.get("password",""), ADMIN_PASSWORD))
-            if not ok: return self.redirect("/admin?err=1")
-            return self.redirect("/admin", {"Set-Cookie": f"zyn_admin={make_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
+            if not ok: return self.redirect("/?tab=signin&msg=" + quote("Email o contraseña incorrectos."))
+            return self.redirect("/", {"Set-Cookie": f"zyn_admin={make_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
         if u.path == "/admin/logout":
-            return self.redirect("/admin", {"Set-Cookie": "zyn_admin=; Path=/; Max-Age=0"})
-        if not self.is_admin(): return self.redirect("/admin")
+            return self.redirect("/", {"Set-Cookie": "zyn_admin=; Path=/; Max-Age=0"})
+        if not self.is_admin(): return self.redirect("/?tab=signin")
         c = db()
         if u.path == "/admin/save":
             ends = int(time.time()) + int(f.get("days") or 7) * 86400
