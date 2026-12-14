@@ -113,58 +113,58 @@ def valid_cookie(v):
 
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#050505;color:#f5f5f5;padding-bottom:86px;background-image:radial-gradient(120% 340px at 50% 0,#3d0714 0,#1a0309 45%,#050505 78%)}
-a{color:#ff2e63;text-decoration:none}.wrap{max-width:520px;margin:auto;padding:26px 28px 30px}
-.top{max-width:520px;margin:auto;display:flex;align-items:center;gap:14px;padding:16px 28px 14px;border-bottom:1px solid #2a2a2a;background:rgba(5,5,5,.72)}
-.logo{width:44px;height:44px;border-radius:9px;background:#16040a;border:1px solid #ff2e63;display:grid;place-items:center;color:#ff2e63;box-shadow:0 0 18px #ff2e6344;flex:none}
-.brand{font-weight:800;font-size:15px}.signed{color:#a8a8a8;font-size:13px;margin-top:2px;max-width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.access{margin-left:auto;width:52px;height:42px;border-radius:8px;background:transparent;border:1px solid #333;color:#ddd;display:grid;place-items:center;cursor:pointer;flex:none}
-.access.pink{background:#ff0f4f;border-color:#ff0f4f;color:#fff}
-.eyebrow{font-size:11px;letter-spacing:3.5px;text-transform:uppercase;color:#ff5c7a;font-weight:600}
-h1{font-size:29px;line-height:1.15;margin:10px 0 10px;font-weight:800;letter-spacing:-.3px}
-.desc{color:#b5b5b5;line-height:1.5;font-size:15px;margin:0 0 22px}
-.card{background:rgba(16,16,18,.92);border:1px solid #3a1220;border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 10px 30px rgba(0,0,0,.55)}
-.label{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#b5b5b5;font-weight:600}
-.badge{margin-left:auto;background:transparent;color:#c9c9c9;border:1px solid #3a3a3a;border-radius:999px;padding:7px 13px;font-size:10px;letter-spacing:2px;font-weight:700;flex:none}
-.avatar{width:64px;height:64px;border-radius:50%;background:#1d1d20;border:1px solid #3a3a3a;color:#ff5c7a;display:grid;place-items:center;font-size:26px;font-weight:700;flex:none;overflow:hidden;background-size:cover;background-position:center}
-.avatar.sm{width:46px;height:46px;font-size:18px}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
-.stat{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:12px;padding:16px;display:flex;gap:14px;align-items:center}
-.stat .ic{width:42px;height:42px;border-radius:9px;background:#330a16;color:#ff5c7a;display:grid;place-items:center;flex:none}
-.big{font-size:19px;font-weight:800;color:#ff2e63;line-height:1}.stat .label{margin-top:5px;letter-spacing:2px}
-button,.btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:15px 16px;border:1px solid #ff0f4f;border-radius:9px;background:#ff0f4f;color:#fff;font-weight:700;cursor:pointer;text-decoration:none;text-align:center;font-size:15px;margin:0;box-shadow:0 8px 24px rgba(255,15,79,.35);font-family:inherit}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#050505;color:#f5f5f5;padding-bottom:72px;background-image:radial-gradient(120% 340px at 50% 0,#3d0714 0,#1a0309 45%,#050505 78%)}
+a{color:#ff2e63;text-decoration:none}.wrap{max-width:480px;margin:auto;padding:20px 14px 24px}
+.top{max-width:480px;margin:auto;display:flex;align-items:center;gap:11px;padding:11px 14px 10px;border-bottom:1px solid #2a2a2a;background:rgba(5,5,5,.72)}
+.logo svg{width:19px;height:19px}.logo{width:36px;height:36px;border-radius:8px;background:#16040a;border:1px solid #ff2e63;display:grid;place-items:center;color:#ff2e63;box-shadow:0 0 18px #ff2e6344;flex:none}
+.brand{font-weight:800;font-size:14px}.signed{color:#a8a8a8;font-size:12px;margin-top:2px;max-width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.access{margin-left:auto;width:46px;height:36px;min-height:36px;padding:0;border-radius:8px;background:transparent;border:1px solid #333;color:#ddd;display:grid;place-items:center;cursor:pointer;flex:none}
+.access svg{width:18px;height:18px}.access.pink{background:#ff0f4f;border-color:#ff0f4f;color:#fff}
+.eyebrow{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#ff5c7a;font-weight:600}
+h1{font-size:24px;line-height:1.18;margin:8px 0 8px;font-weight:800;letter-spacing:-.3px}
+.desc{color:#b5b5b5;line-height:1.45;font-size:14px;margin:0 0 16px}
+.card{background:rgba(16,16,18,.92);border:1px solid #3a1220;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.label{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:#b5b5b5;font-weight:600}
+.badge{margin-left:auto;background:transparent;color:#c9c9c9;border:1px solid #3a3a3a;border-radius:999px;padding:5px 10px;font-size:9px;letter-spacing:1.6px;font-weight:700;flex:none}
+.avatar{width:54px;height:54px;border-radius:50%;background:#1d1d20;border:1px solid #3a3a3a;color:#ff5c7a;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none;overflow:hidden;background-size:cover;background-position:center}
+.avatar.sm{width:40px;height:40px;font-size:16px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.stat{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:11px;padding:12px;display:flex;gap:11px;align-items:center}
+.stat .ic svg{width:19px;height:19px}.stat .ic{width:37px;height:37px;border-radius:8px;background:#330a16;color:#ff5c7a;display:grid;place-items:center;flex:none}
+.big{font-size:17px;font-weight:800;color:#ff2e63;line-height:1}.stat .label{margin-top:4px;letter-spacing:1.8px;font-size:9px}
+button,.btn{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:38px;min-height:38px;padding:0 12px;border:1px solid #ff0f4f;border-radius:8px;background:#ff0f4f;color:#fff;font-weight:700;cursor:pointer;text-decoration:none;text-align:center;font-size:14px;line-height:1;white-space:nowrap;margin:0;box-shadow:0 6px 18px rgba(255,15,79,.32);font-family:inherit}button svg,.btn svg{width:17px;height:17px;flex:none}
 .btn2{background:rgba(14,14,16,.9);border:1px solid #333;color:#f5f5f5;box-shadow:none}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
-.prize{font-size:20px;color:#ff2e63;font-weight:800}.muted{color:#a8a8a8;font-size:14px;line-height:1.5}
-input,select,textarea{width:100%;padding:15px 16px;margin:9px 0 16px;border-radius:9px;border:1px solid #333;background:#17171a;color:#fff;font-size:15px;font-family:inherit;outline:none}
-input:focus,textarea:focus,select:focus{border-color:#ff2e63}
-.code-input{text-align:center;letter-spacing:6px;font-size:19px;text-transform:uppercase;padding:19px 12px}
-.win{background:#2a0a12;border:1px solid #ff2e63;border-radius:10px;padding:14px 16px;font-weight:800}
-.msg{background:#17171a;border:1px solid #ff2e6355;border-radius:10px;padding:14px 16px;margin:12px 0}.err{background:#2a0a12}
-.row{display:flex;gap:12px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #2a2a2a;text-align:left}
-.stepbox{background:#17171a;border:1px solid #2c2c2c;border-radius:10px;padding:15px 16px;color:#bdbdbd;font-size:14.5px;line-height:1.5;margin:12px 0}
-.gs-title{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;color:#fff}
-.gs-title svg{color:#ff2e63}
-.bottom{position:fixed;left:0;right:0;bottom:0;background:rgba(8,8,9,.97);border-top:1px solid #262626;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;padding:9px 4px calc(10px + env(safe-area-inset-bottom))}
-.bottom button{background:none;border:0;margin:0;padding:2px 1px;color:#bdbdbd;font-size:10px;letter-spacing:1.2px;font-weight:600;box-shadow:none;flex-direction:column;gap:5px;border-radius:0}
-.bottom button svg{width:22px;height:22px}.bottom button.on{color:#ff2e63}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.prize{font-size:18px;color:#ff2e63;font-weight:800}.muted{color:#a8a8a8;font-size:13px;line-height:1.45}
+input,select,textarea{width:100%;height:40px;padding:0 12px;margin:6px 0 12px;border-radius:8px;border:1px solid #333;background:#17171a;color:#fff;font-size:14px;font-family:inherit;outline:none}
+textarea{height:auto;min-height:72px;padding:10px 12px}input:focus,textarea:focus,select:focus{border-color:#ff2e63}
+.code-input{text-align:center;letter-spacing:5px;font-size:16px;text-transform:uppercase;height:46px;padding:0 12px}
+.win{background:#2a0a12;border:1px solid #ff2e63;border-radius:9px;padding:11px 13px;font-size:14px;font-weight:800}
+.msg{background:#17171a;border:1px solid #ff2e6355;border-radius:9px;padding:11px 13px;margin:10px 0;font-size:14px}.err{background:#2a0a12}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #2a2a2a;text-align:left}
+.stepbox{background:#17171a;border:1px solid #2c2c2c;border-radius:9px;padding:11px 13px;color:#bdbdbd;font-size:13.5px;line-height:1.45;margin:9px 0}
+.gs-title{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;margin-bottom:2px;color:#fff}
+.gs-title svg{color:#ff2e63;width:17px;height:17px}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:rgba(8,8,9,.97);border-top:1px solid #262626;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;padding:7px 2px calc(7px + env(safe-area-inset-bottom))}
+.bottom button{background:none;border:0;margin:0;padding:1px;color:#bdbdbd;font-size:9px;letter-spacing:1px;font-weight:600;box-shadow:none;flex-direction:column;gap:3px;border-radius:0;height:auto;min-height:0}
+.bottom button svg{width:20px;height:20px}.bottom button.on{color:#ff2e63}
 section{display:none}section.on{display:block}
-.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:16px}
-.preset{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:26px;cursor:pointer;border:2px solid transparent;color:#fff}
+.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:12px}
+.preset{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:22px;cursor:pointer;border:2px solid transparent;color:#fff}
 .preset.sel{border-color:#fff}
-.post-head{display:flex;gap:13px;align-items:center}.post-name{font-weight:800}.post-date{color:#9a9a9a;font-size:13px}
-.reacts{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
-.react{width:auto;padding:7px 13px;border-radius:999px;background:transparent;border:1px solid #333;color:#ddd;box-shadow:none;font-size:14px}
-.chatbox{background:rgba(13,13,15,.94);border:1px solid #3a1220;border-radius:14px;padding:18px 16px 16px;margin-top:14px}
-.bubble{max-width:72%;background:#1b1b1e;border-radius:10px;padding:10px 13px;margin:0 0 14px}
-.bubble .who{font-weight:800;font-size:13.5px}.bubble .when{color:#9a9a9a;font-weight:400;font-size:12.5px;margin-left:7px}
-.bubble .txt{margin-top:3px;font-size:15px}
-.msgrow{display:flex;gap:12px;align-items:flex-start}.msgrow.mine{flex-direction:row-reverse}
+.post-head{display:flex;gap:10px;align-items:center}.post-name{font-weight:800;font-size:14px}.post-date{color:#9a9a9a;font-size:12px}
+.reacts{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.react{width:auto;height:30px;min-height:30px;padding:0 11px;border-radius:999px;background:transparent;border:1px solid #333;color:#ddd;box-shadow:none;font-size:13px}
+.chatbox{background:rgba(13,13,15,.94);border:1px solid #3a1220;border-radius:12px;padding:14px 12px 12px;margin-top:10px}
+.bubble{max-width:74%;background:#1b1b1e;border-radius:9px;padding:8px 11px;margin:0 0 10px}
+.bubble .who{font-weight:800;font-size:12.5px}.bubble .when{color:#9a9a9a;font-weight:400;font-size:11.5px;margin-left:6px}
+.bubble .txt{margin-top:2px;font-size:14px}
+.msgrow{display:flex;gap:9px;align-items:flex-start}.msgrow.mine{flex-direction:row-reverse}
 .msgrow.mine .bubble{background:#3d0a18}
-.chat-form{display:flex;gap:12px;margin-top:8px}.chat-form input{margin:0;flex:1}
-.send{width:54px;flex:none;padding:0;height:52px}
-.post-form{display:flex;gap:14px}.post-form textarea{margin:0;min-height:86px;resize:vertical}
-.news-box{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:10px;padding:17px 16px;color:#c9c9c9;font-size:15px}
+.chat-form{display:flex;gap:9px;margin-top:6px}.chat-form input{margin:0;flex:1}
+.send{width:42px;flex:none;padding:0;height:40px;min-height:40px}
+.post-form{display:flex;gap:10px}.post-form textarea{margin:0;min-height:72px;resize:vertical}
+.news-box{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:9px;padding:13px 14px;color:#c9c9c9;font-size:14px}
 svg{display:block}
 """
 
@@ -410,7 +410,7 @@ class H(BaseHTTPRequestHandler):
             post_cards += f"""<div class=card><div class=post-head>{av(po['name'], po['avatar'])}
             <div><div class=post-name>{esc(po['country'])} {esc(po['name'])}</div>
             <div class=post-date>{dstr(po['created_at'])}</div></div></div>
-            <p style='font-size:16px;margin:15px 0'>{esc(po['body'])}</p>
+            <p style='font-size:14px;margin:11px 0'>{esc(po['body'])}</p>
             <div class=row style='justify-content:space-between;border-top:1px solid #2a2a2a;padding-top:12px'>
             <span class=muted>No reactions yet</span><span class=muted>0 comments</span></div>
             <div class=reacts>{''.join(f"<button type=button class=react>{e} 0</button>" for e in ['🔥','❤️','😂','😮','👏','💬','🤍'])}</div></div>"""
@@ -456,7 +456,7 @@ class H(BaseHTTPRequestHandler):
           <h1 id=home-title>CPM Giveaway Hub</h1>
           <p class=desc>Redeem drops, post to the feed and chat with the community.</p>
           <div class=card><div class=row style='align-items:center;flex-wrap:nowrap'><div class=avatar id=home-av>G</div>
-          <div style='min-width:0'><div style='font-weight:800;font-size:17px' id=home-name>Guest</div>
+          <div style='min-width:0'><div style='font-weight:800;font-size:16px' id=home-name>Guest</div>
           <div class=muted id=home-sub>Not signed in</div></div><span class=badge id=home-badge>INCOMPLETE</span></div></div>
           <div class=stats>
             <div class=stat><div class=ic>{I['feed']}</div><div><div class=big>{n_posts}</div><div class=label>Posts</div></div></div>
@@ -473,7 +473,7 @@ class H(BaseHTTPRequestHandler):
             <div class=stepbox>Claim your code in Redeem, then copy the account details.</div>
             <div class=stepbox>Say hello in Live chat or share an update on the feed.</div>
           </div>
-          <div class=eyebrow style='margin-top:26px'>Active giveaways</div>
+          <div class=eyebrow style='margin-top:20px'>Active giveaways</div>
           {cards or '<div class=card><p class=muted>No giveaways yet.</p></div>'}
         </section>
         <section id=signin>
@@ -492,8 +492,8 @@ class H(BaseHTTPRequestHandler):
           <div class=eyebrow>Profile</div><h1>Your profile</h1>
           <p class=desc>Set a username and an avatar to unlock redeem, feed and chat.</p>
           <div class=card>
-            <div class=row style='align-items:center'><div class=avatar id=pf-av style='width:84px;height:84px;font-size:34px'>G</div>
-            <div><div style='font-weight:800;font-size:19px' id=pf-name>No username yet</div>
+            <div class=row style='align-items:center'><div class=avatar id=pf-av style='width:72px;height:72px;font-size:29px'>G</div>
+            <div><div style='font-weight:800;font-size:17px' id=pf-name>No username yet</div>
             <div class=muted id=pf-country>No country selected</div></div></div>
             <div class=duo>
               <button onclick="document.getElementById('pf-file').click()">{I['cam']} Upload photo</button>
@@ -537,8 +537,8 @@ class H(BaseHTTPRequestHandler):
           <div class=card>
             <div class=post-form><div class='avatar sm' id=feed-av>G</div>
             <textarea id=feed-txt placeholder="What's on your mind?" maxlength=500></textarea></div>
-            <div style='display:flex;justify-content:flex-end;margin-top:14px'>
-            <button style='width:auto;padding:13px 26px' onclick="postFeed()">{I['send']} Post</button></div>
+            <div style='display:flex;justify-content:flex-end;margin-top:10px'>
+            <button style='width:auto;padding:0 20px' onclick="postFeed()">{I['send']} Post</button></div>
           </div>
           {post_cards or '<div class=card><p class=muted>No posts yet. Be the first to share something with the community.</p></div>'}
         </section>
