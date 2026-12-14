@@ -265,7 +265,7 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round}
 .swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid #ffffff55;box-shadow:none;flex:none}
 .help{font-size:12px;color:#aaa;line-height:1.6;background:#141416;border:1px dashed #444;border-radius:9px;padding:10px 12px;margin:8px 0}
 .help code{color:#00e5ff}
-.owner-tag{display:inline-flex;align-items:center;vertical-align:middle;margin-left:7px;padding:3px 8px;border-radius:999px;background:#fff;color:#111;border:1px solid #ff2e63;font-size:9px;font-weight:900;letter-spacing:1.2px;line-height:1;white-space:nowrap}.contact-admin{margin:10px 0;background:#fff!important;color:#111!important;border-color:#fff!important;box-shadow:none!important}.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
+.owner-tag{display:inline-flex;align-items:center;vertical-align:middle;margin-left:7px;padding:3px 8px;border-radius:999px;background:#fff;color:#111;border:1px solid #ff2e63;font-size:9px;font-weight:900;letter-spacing:1.2px;line-height:1;white-space:nowrap}.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
 .badge-active{background:#06351f;color:#00e676;border:1px solid #00e67666}
 .badge-closed{background:#35101c;color:#ff5c7a;border:1px solid #ff2e6366}
 .db-table td:first-child{color:#00e5ff;font-weight:800}
@@ -642,7 +642,6 @@ class H(BaseHTTPRequestHandler):
             <button class=btn2 onclick="show('feed')">{I['feed']} Community feed</button>
           </div>
           {admin_btn}
-          <a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
           <div class=card>
             <div class=gs-title>{I['spark']} Getting started</div>
             <div class=stepbox>Sign in, then set a username, country flag and a photo or preset avatar in Profile.</div>
@@ -726,7 +725,7 @@ class H(BaseHTTPRequestHandler):
         </section>
         <section id=feed>
           <div class=eyebrow>Community</div><h1>Feed</h1>
-          <p class=desc>Share updates, react and comment on other members' posts.</p><a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
+          <p class=desc>Share updates, react and comment on other members' posts.</p>
           <div class=card>
             <div class=post-form><div class='avatar sm' id=feed-av>G</div>
             <textarea id=feed-txt placeholder="What's on your mind?" maxlength=500></textarea></div>
@@ -737,7 +736,7 @@ class H(BaseHTTPRequestHandler):
         </section>
         <section id=chat>
           <div class=eyebrow>Community</div><h1>Live chat</h1>
-          <p class=desc style='margin-bottom:4px'>{n_chat} messages</p><a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
+          <p class=desc style='margin-bottom:4px'>{n_chat} messages</p>
           <div class=chatbox>
             <div id=chat-list>{chat_rows or '<p class=muted>No messages yet. Say hello!</p>'}</div>
             <div class=chat-form>
