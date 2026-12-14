@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""ZYN Giveaway Hub — sorteos con panel admin (Gmail + contraseña).
+"""ZYN Giveaway Hub — sorteos con panel admin (Gmail + contraseña) + bot Telegram.
 Sin dependencias: solo librería estándar. DB SQLite en /data si existe.
-Variables: ADMIN_EMAILS (primer correo = admin), ADMIN_PASSWORD, SECRET_KEY, PORT.
+Variables: ADMIN_EMAILS (primer correo = admin), ADMIN_PASSWORD, SECRET_KEY, PORT,
+BOT_TOKEN (bot nuevo de giveaways), ADMIN_IDS (IDs Telegram admin, separados por coma),
+WEBAPP_URL (URL pública de esta web; si falta se usa RAILWAY_PUBLIC_DOMAIN).
 """
-import csv, hashlib, hmac, html, io, json, os, random, secrets, sqlite3, time
+import csv, hashlib, hmac, html, io, json, os, random, secrets, sqlite3, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -12,6 +14,16 @@ DB = os.path.join(DATA_DIR, "giveaway.db")
 SECRET = os.environ.get("SECRET_KEY", "").encode() or secrets.token_bytes(32)
 ADMIN_EMAIL = (os.environ.get("ADMIN_EMAILS", "").split(",")[0] or "").strip().lower()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+OWNER_ID = int(os.environ.get("OWNER_ID", "6507117935") or 0)
+ADMIN_IDS = {OWNER_ID} | {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(";", ",").split(",") if x.strip().isdigit()}
+
+def webapp_url():
+    u = os.environ.get("WEBAPP_URL", "").strip().rstrip("/")
+    if u:
+        return u if u.startswith("http") else "https://" + u
+    d = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip().rstrip("/")
+    return ("https://" + d) if d else ""
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -68,6 +80,153 @@ def page(title, body):
 def fmt_date(ts):
     return time.strftime("%d/%m/%Y %H:%M", time.localtime(ts)) if ts else "—"
 
+# ---------------- Bot de Telegram (giveaways) ----------------
+# Todos los botones verdes: style="success" (fondo verde de Telegram).
+def green_btn(text, **kw):
+    return {"text": text, "style": "success", **kw}
+
+def is_bot_admin(uid):
+    return uid in ADMIN_IDS
+
+def active_count():
+    try:
+        c = db()
+        n = c.execute("SELECT COUNT(*) FROM giveaways WHERE status='active' AND winner_entry IS NULL").fetchone()[0]
+        c.close(); return n
+    except Exception:
+        return 0
+
+def welcome_text(user):
+    name = esc(user.get("first_name") or "amigo")
+    if user.get("last_name"):
+        name += " " + esc(user["last_name"])
+    username = ("@" + esc(user["username"])) if user.get("username") else "sin @usuario"
+    admin_line = "\n👑 <b>Admin</b> — tienes el botón Open Admin Panel abajo." if is_bot_admin(user.get("id")) else ""
+    return (
+        "🎁 <b>ZYN GIVEAWAY HUB</b>\n"
+        "════════════════════\n"
+        f"👋 ¡Bienvenido, <b>{name}</b>!\n\n"
+        f"🆔 Tu ID: <code>{user.get('id')}</code>\n"
+        f"👤 Usuario: {username}\n"
+        f"🎁 Sorteos activos: <b>{active_count()}</b>{admin_line}\n\n"
+        "Toca <b>Open Giveaway</b> para participar gratis. "
+        "Los ganadores se anuncian en la web. ¡Suerte! 🍀"
+    )
+
+def welcome_keyboard(user):
+    url = webapp_url()
+    rows = []
+    if url:
+        rows.append([green_btn("🎁 Open Giveaway", web_app={"url": url + "/"})])
+    rows.append([green_btn("🏆 Ver sorteos", callback_data="giveaways"),
+                 green_btn("👤 Mi perfil", callback_data="profile")])
+    if is_bot_admin(user.get("id")) and url:
+        rows.append([green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})])
+    return {"inline_keyboard": rows}
+
+def giveaways_text():
+    c = db()
+    gs = c.execute("SELECT * FROM giveaways ORDER BY status='active' DESC, id DESC LIMIT 10").fetchall()
+    lines = ["🎁 <b>SORTEOS</b>\n"]
+    for g in gs:
+        n = c.execute("SELECT COUNT(*) FROM entries WHERE giveaway_id=?", (g["id"],)).fetchone()[0]
+        estado = "🟢 ACTIVO" if g["status"] == "active" and not g["winner_entry"] else "🔴 CERRADO"
+        lines.append(f"{estado} · <b>{esc(g['title'])}</b>\n🏆 Premio: {esc(g['prize'])}\n👥 {n} participantes · Termina: {fmt_date(g['ends_at'])}\n")
+    c.close()
+    return "\n".join(lines) if gs else "🎁 Todavía no hay sorteos."
+
+def _strip_styles(obj):
+    if isinstance(obj, dict):
+        return {k: _strip_styles(v) for k, v in obj.items() if k != "style"}
+    if isinstance(obj, list):
+        return [_strip_styles(x) for x in obj]
+    return obj
+
+def tg_api(method, payload, timeout=30):
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode())
+        except Exception:
+            return {"ok": False, "description": str(e)}
+    except Exception as e:
+        return {"ok": False, "description": str(e)}
+
+def tg_send(chat_id, text, keyboard=None):
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+               "disable_web_page_preview": True}
+    if keyboard:
+        payload["reply_markup"] = keyboard
+    res = tg_api("sendMessage", payload)
+    if not res.get("ok") and keyboard:
+        # Si Telegram rechazara el color, reenvía igual sin style (nunca sin mensaje).
+        payload["reply_markup"] = _strip_styles(keyboard)
+        res = tg_api("sendMessage", payload)
+    return res
+
+def handle_update(upd):
+    msg = upd.get("message") or {}
+    cb = upd.get("callback_query") or {}
+    if cb:
+        user = cb.get("from") or {}
+        chat_id = ((cb.get("message") or {}).get("chat") or {}).get("id")
+        tg_api("answerCallbackQuery", {"callback_query_id": cb["id"]})
+        if not chat_id:
+            return
+        if cb.get("data") == "giveaways":
+            tg_send(chat_id, giveaways_text(), welcome_keyboard(user))
+        else:  # profile / cualquier otro: bienvenida personalizada otra vez
+            tg_send(chat_id, welcome_text(user), welcome_keyboard(user))
+        return
+    if not msg:
+        return
+    user = msg.get("from") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    text = (msg.get("text") or "").strip()
+    if not chat_id:
+        return
+    cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+    if cmd == "/admin":
+        if is_bot_admin(user.get("id")):
+            url = webapp_url()
+            kb = {"inline_keyboard": [[green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})]]} if url else welcome_keyboard(user)
+            tg_send(chat_id, f"👑 <b>Admin Panel</b>\n👋 {esc(user.get('first_name') or '')} · 🆔 <code>{user.get('id')}</code>\nToca el botón para abrir el panel de la web (entra con tu Gmail + contraseña de admin).", kb)
+        else:
+            tg_send(chat_id, "🔒 El Admin Panel es solo para el admin.", welcome_keyboard(user))
+    elif cmd in ("/sorteos", "/giveaways"):
+        tg_send(chat_id, giveaways_text(), welcome_keyboard(user))
+    else:  # /start y cualquier mensaje: bienvenida personalizada con su ID y nombre
+        tg_send(chat_id, welcome_text(user), welcome_keyboard(user))
+
+def bot_loop():
+    tg_api("deleteWebhook", {"drop_pending_updates": False})
+    offset = 0
+    print("Bot giveaways: polling iniciado")
+    while True:
+        res = tg_api("getUpdates", {"offset": offset, "timeout": 25,
+                                    "allowed_updates": ["message", "callback_query"]}, timeout=35)
+        if not res.get("ok"):
+            print("Bot giveaways: getUpdates error:", res.get("description"))
+            time.sleep(5); continue
+        for upd in res.get("result", []):
+            offset = upd["update_id"] + 1
+            try:
+                handle_update(upd)
+            except Exception as e:
+                print("Bot giveaways: error en update:", e)
+
+def start_bot():
+    if not BOT_TOKEN:
+        print("Bot giveaways: BOT_TOKEN no configurado, solo web")
+        return
+    threading.Thread(target=bot_loop, daemon=True).start()
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send_html(self, body, code=200, extra=None):
@@ -92,7 +251,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/api/health":
-            return self.send_html(json.dumps({"ok": True, "admin_configured": bool(ADMIN_EMAIL and ADMIN_PASSWORD)}).encode())
+            return self.send_html(json.dumps({"ok": True, "admin_configured": bool(ADMIN_EMAIL and ADMIN_PASSWORD),
+                                              "bot_configured": bool(BOT_TOKEN), "webapp_url": bool(webapp_url())}).encode())
         if u.path == "/admin":
             return self.admin(q)
         if u.path == "/admin/export":
@@ -233,6 +393,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init()
+    start_bot()
     port = int(os.environ.get("PORT", "8080"))
-    print(f"ZYN Giveaway Hub en :{port} db={DB} admin={'sí' if ADMIN_EMAIL and ADMIN_PASSWORD else 'NO configurado'}")
+    print(f"ZYN Giveaway Hub en :{port} db={DB} admin={'sí' if ADMIN_EMAIL and ADMIN_PASSWORD else 'NO configurado'} bot={'sí' if BOT_TOKEN else 'NO configurado'}")
     ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
