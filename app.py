@@ -12,8 +12,13 @@ from urllib.parse import urlparse, parse_qs, quote
 DATA_DIR = "/data" if os.path.isdir("/data") else os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(DATA_DIR, "giveaway.db")
 SECRET = os.environ.get("SECRET_KEY", "").encode() or secrets.token_bytes(32)
-ADMIN_EMAIL = (os.environ.get("ADMIN_EMAILS", "").split(",")[0] or "").strip().lower()
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+def _clean(v):
+    return (v or "").strip().strip('"').strip("'").strip()
+ADMIN_EMAILS = {_clean(x).lower() for x in
+                (os.environ.get("ADMIN_EMAILS", "") + "," + os.environ.get("ADMIN_EMAIL", "")).replace(";", ",").split(",")
+                if _clean(x)}
+ADMIN_EMAIL = next(iter(ADMIN_EMAILS), "")
+ADMIN_PASSWORD = _clean(os.environ.get("ADMIN_PASSWORD", ""))
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "6507117935") or 0)
 ADMIN_IDS = {OWNER_ID} | {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(";", ",").split(",") if x.strip().isdigit()}
@@ -858,7 +863,7 @@ class H(BaseHTTPRequestHandler):
             pw = f.get("password","")
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(pw) < 6 or not username:
                 return self.redirect("/?tab=signin&msg=" + quote("Enter a username, a valid email and a password of 6+ characters."))
-            if ADMIN_EMAIL and email == ADMIN_EMAIL:
+            if email in ADMIN_EMAILS:
                 return self.redirect("/?tab=signin&msg=" + quote("That email belongs to the admin: sign in."))
             c = db()
             try:
@@ -877,8 +882,8 @@ class H(BaseHTTPRequestHandler):
             email = f.get("email","").strip().lower()
             nxt = f.get("next","")
             dest = f"/?tab={nxt}" if nxt in ("profile","redeem","feed","chat","news") else "/"
-            if (ADMIN_EMAIL and ADMIN_PASSWORD and email == ADMIN_EMAIL
-                  and hmac.compare_digest(f.get("password",""), ADMIN_PASSWORD)):
+            if (ADMIN_PASSWORD and email in ADMIN_EMAILS
+                  and hmac.compare_digest(f.get("password","").strip(), ADMIN_PASSWORD)):
                 return self.redirect(dest, {"Set-Cookie": f"zyn_admin={make_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
             c = db()
             r = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
