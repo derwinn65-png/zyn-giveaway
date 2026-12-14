@@ -188,8 +188,16 @@ h1{font-size:24px;line-height:1.18;margin:8px 0 8px;font-weight:800;letter-spaci
 .card{background:rgba(16,16,18,.92);border:1px solid #3a1220;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 10px 30px rgba(0,0,0,.55)}
 .label{font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:#b5b5b5;font-weight:600}
 .badge{margin-left:auto;background:transparent;color:#c9c9c9;border:1px solid #3a3a3a;border-radius:999px;padding:5px 10px;font-size:9px;letter-spacing:1.6px;font-weight:700;flex:none}
-.avatar{width:54px;height:54px;border-radius:50%;background:#1d1d20;border:1px solid #3a3a3a;color:#ff5c7a;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none;overflow:hidden;background-size:cover;background-position:center}
+.avatar{width:54px;height:54px;border-radius:50%;background-color:#1d1d20;border:1px solid #3a3a3a;color:#ff5c7a;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none;overflow:hidden;background-size:cover;background-position:center;background-repeat:no-repeat}
 .avatar.sm{width:40px;height:40px;font-size:16px}
+.crop-overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:200;display:none;align-items:center;justify-content:center;padding:18px}
+.crop-overlay.on{display:flex}
+.crop-card{width:100%;max-width:360px;background:#101012;border:1px solid #3a1220;border-radius:16px;padding:18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.crop-card h2{margin:0 0 6px;font-size:19px}
+.crop-view{width:260px;height:260px;max-width:78vw;aspect-ratio:1;margin:14px auto;border-radius:50%;overflow:hidden;border:2px solid #ff2e63;background:#17171a;touch-action:none;cursor:grab}
+.crop-view:active{cursor:grabbing}
+.crop-view canvas{width:100%;height:100%;display:block}
+.crop-card input[type=range]{height:28px;padding:0;margin:4px 0 8px;accent-color:#ff0f4f}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .stat{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:11px;padding:12px;display:flex;gap:11px;align-items:center}
 .stat .ic svg{width:19px;height:19px}.stat .ic{width:37px;height:37px;border-radius:8px;background:#330a16;color:#ff5c7a;display:grid;place-items:center;flex:none}
@@ -656,8 +664,8 @@ class H(BaseHTTPRequestHandler):
               <button onclick="document.getElementById('pf-file').click()">{I['cam']} Upload photo</button>
               <button class=btn2 onclick="removePhoto()">{I['trash']} Remove</button>
             </div>
-            <input type=file id=pf-file accept='image/png,image/jpeg' style='display:none' onchange="uploadPhoto(this)">
-            <div class=muted>JPG or PNG, auto cropped to a square.</div>
+            <input type=file id=pf-file accept='image/*' style='display:none' onchange="uploadPhoto(this)">
+            <div class=muted>Drag the photo and use zoom so the whole picture fits the circle.</div>
           </div>
           <div class=card>
             <div class=gs-title>{I['spark']} Or pick a preset avatar</div>
@@ -716,6 +724,19 @@ class H(BaseHTTPRequestHandler):
           <div class=news-box style='color:{announcement_color}'>{rich_text(announcement) if announcement else 'No active announcement.'}</div>
         </section>
         </div>
+        <div class=crop-overlay id=crop-box>
+          <div class=crop-card>
+            <h2>Adjust your photo</h2>
+            <div class=muted>Drag to move it. Zoom out to see the whole photo.</div>
+            <div class=crop-view id=crop-view><canvas id=crop-canvas width=520 height=520></canvas></div>
+            <label class=label>Zoom</label>
+            <input type=range id=crop-zoom min=0 max=100 value=50 oninput="cropZoom(this.value)">
+            <div class=duo style='margin:6px 0 0'>
+              <button class=btn2 onclick="closeCrop()">Cancel</button>
+              <button onclick="useCrop()">{I['check']} Use photo</button>
+            </div>
+          </div>
+        </div>
         <nav class=bottom>
           <button data-t=home class=on onclick="show('home')">{I['home']}HOME</button>
           <button data-t=profile onclick="show('profile')">{I['user']}PROFILE</button>
@@ -739,8 +760,11 @@ class H(BaseHTTPRequestHandler):
         const localProf=JSON.parse(localStorage.getItem('zyn_gv_profile')||'{{}}');
         function flagOf(){{return (prof.country||'').split(' ')[0]||''}}
         function paintAv(el){{if(!el)return;
-          if(prof.avatar&&prof.avatar.startsWith('data:')){{el.style.backgroundImage=`url(${{prof.avatar}})`;el.textContent=''}}
-          else{{el.style.backgroundImage='';el.style.background=prof.avatar||'#1d1d20';
+          el.style.backgroundSize='cover';el.style.backgroundPosition='center';
+          el.style.backgroundRepeat='no-repeat';
+          if(prof.avatar&&prof.avatar.startsWith('data:')){{el.style.backgroundColor='#1d1d20';
+            el.style.backgroundImage=`url(${{prof.avatar}})`;el.textContent=''}}
+          else{{el.style.backgroundImage='none';el.style.backgroundColor=prof.avatar||'#1d1d20';
           el.style.color=prof.avatar?'#fff':'#ff5c7a';
           el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
         function paint(){{
@@ -775,19 +799,61 @@ class H(BaseHTTPRequestHandler):
         function pickPreset(el){{prof.avatar=el.dataset.bg;
           document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('sel',x===el));paint();if(prof.username)saveProfile()}}
         function removePhoto(){{prof.avatar='';paint();if(prof.username)saveProfile()}}
+        let cropBmp=null,cropScale=1,cropMin=1,cropMax=1,cropX=0,cropY=0,cropDrag=null;
+        const CROP=260;
+        function drawCropTo(ctx,size){{
+          const k=size/CROP;ctx.fillStyle='#111113';ctx.fillRect(0,0,size,size);
+          if(!cropBmp)return;
+          ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+          try{{ctx.filter='blur(18px) brightness(.55)'}}catch(e){{}}
+          const bs=Math.max(size/cropBmp.width,size/cropBmp.height)*1.15;
+          ctx.drawImage(cropBmp,(size-cropBmp.width*bs)/2,(size-cropBmp.height*bs)/2,
+            cropBmp.width*bs,cropBmp.height*bs);
+          try{{ctx.filter='none'}}catch(e){{}}
+          ctx.drawImage(cropBmp,cropX*k,cropY*k,cropBmp.width*cropScale*k,cropBmp.height*cropScale*k)}}
+        function drawCrop(){{drawCropTo($('crop-canvas').getContext('2d'),520)}}
+        function clampCrop(){{
+          const w=cropBmp.width*cropScale,h=cropBmp.height*cropScale;
+          cropX=w<=CROP?(CROP-w)/2:Math.min(0,Math.max(CROP-w,cropX));
+          cropY=h<=CROP?(CROP-h)/2:Math.min(0,Math.max(CROP-h,cropY))}}
+        function cropZoom(v){{
+          if(!cropBmp)return;
+          const cx=(CROP/2-cropX)/cropScale,cy=(CROP/2-cropY)/cropScale;
+          cropScale=cropMin*Math.pow(cropMax/cropMin,v/100);
+          cropX=CROP/2-cx*cropScale;cropY=CROP/2-cy*cropScale;clampCrop();drawCrop()}}
+        function closeCrop(){{$('crop-box').classList.remove('on');cropBmp=null}}
+        async function useCrop(){{
+          if(!cropBmp)return;
+          const cv=document.createElement('canvas');cv.width=cv.height=320;
+          drawCropTo(cv.getContext('2d'),320);
+          prof.avatar=cv.toDataURL('image/jpeg',.88);closeCrop();paint();
+          if(prof.username||$('pf-user').value.trim()){{await saveProfile()}}
+          else $('pf-msg').textContent='Photo ready. Write a username and tap Save profile.'}}
         async function uploadPhoto(inp){{const f=inp.files[0];if(!f)return;
-          $('pf-msg').textContent='Uploading photo...';
-          try{{let bmp;try{{bmp=await createImageBitmap(f,{{imageOrientation:'from-image'}})}}
-            catch(e){{bmp=await createImageBitmap(f)}}
-            const cv=document.createElement('canvas');cv.width=cv.height=320;
-            const s=Math.min(bmp.width,bmp.height),ctx=cv.getContext('2d');
-            ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-            ctx.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,320,320);
-            prof.avatar=cv.toDataURL('image/jpeg',.88);paint();
-            if(prof.username||$('pf-user').value.trim()){{await saveProfile()}}
-            else $('pf-msg').textContent='Photo ready. Write a username and tap Save profile.'}}
+          $('pf-msg').textContent='Loading photo...';
+          try{{try{{cropBmp=await createImageBitmap(f,{{imageOrientation:'from-image'}})}}
+            catch(e){{cropBmp=await createImageBitmap(f)}}
+            cropMin=Math.min(CROP/cropBmp.width,CROP/cropBmp.height);
+            const cover=Math.max(CROP/cropBmp.width,CROP/cropBmp.height);
+            cropMax=cover*3;cropScale=cover;
+            cropX=(CROP-cropBmp.width*cropScale)/2;
+            cropY=(CROP-cropBmp.height*cropScale)/2;
+            $('crop-zoom').value=Math.round(100*Math.log(cover/cropMin)/Math.log(cropMax/cropMin));
+            $('crop-box').classList.add('on');drawCrop();
+            $('pf-msg').textContent=''}}
           catch(e){{$('pf-msg').textContent='That photo could not be read. Try a JPG or PNG.'}}
           inp.value=''}}
+        (function(){{
+          const view=$('crop-view');
+          view.addEventListener('pointerdown',e=>{{if(!cropBmp)return;
+            cropDrag={{x:e.clientX,y:e.clientY,cx:cropX,cy:cropY}};
+            view.setPointerCapture(e.pointerId)}});
+          view.addEventListener('pointermove',e=>{{if(!cropDrag)return;
+            const r=view.getBoundingClientRect(),k=CROP/r.width;
+            cropX=cropDrag.cx+(e.clientX-cropDrag.x)*k;
+            cropY=cropDrag.cy+(e.clientY-cropDrag.y)*k;clampCrop();drawCrop()}});
+          ['pointerup','pointercancel'].forEach(t=>view.addEventListener(t,()=>cropDrag=null));
+        }})();
         function needProfile(){{if(!SIGNED_IN){{show('signin');return false}}
           if(prof.username)return true;
           alert('Set a username in Profile first.');show('profile');return false}}
