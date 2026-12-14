@@ -5,7 +5,7 @@ Variables: ADMIN_EMAILS (primer correo = admin), ADMIN_PASSWORD, SECRET_KEY, POR
 BOT_TOKEN (bot nuevo de giveaways), ADMIN_IDS (IDs Telegram admin, separados por coma),
 WEBAPP_URL (URL pública de esta web; si falta se usa RAILWAY_PUBLIC_DOMAIN).
 """
-import csv, hashlib, hmac, html, io, json, os, random, secrets, sqlite3, threading, time, urllib.request, urllib.error
+import csv, hashlib, re, hmac, html, io, json, os, random, secrets, sqlite3, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -37,6 +37,16 @@ def init():
       id INTEGER PRIMARY KEY, title TEXT, prize TEXT, description TEXT,
       image TEXT DEFAULT '', ends_at INTEGER DEFAULT 0, status TEXT DEFAULT 'active',
       winner_entry INTEGER, created_at INTEGER);
+    CREATE TABLE IF NOT EXISTS posts(
+      id INTEGER PRIMARY KEY, name TEXT, country TEXT DEFAULT '', avatar TEXT DEFAULT '',
+      body TEXT, created_at INTEGER);
+    CREATE TABLE IF NOT EXISTS chat(
+      id INTEGER PRIMARY KEY, name TEXT, country TEXT DEFAULT '', avatar TEXT DEFAULT '',
+      body TEXT, created_at INTEGER);
+    CREATE TABLE IF NOT EXISTS redeem_codes(
+      id INTEGER PRIMARY KEY, code TEXT UNIQUE, reward TEXT, claimed_by TEXT DEFAULT '',
+      claimed_at INTEGER DEFAULT 0, created_at INTEGER);
+    CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
     CREATE TABLE IF NOT EXISTS entries(
       id INTEGER PRIMARY KEY, giveaway_id INTEGER, name TEXT, contact TEXT,
       created_at INTEGER, UNIQUE(giveaway_id, contact));
@@ -103,29 +113,59 @@ def valid_cookie(v):
 
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#000;color:#fff;padding-bottom:118px}
-a{color:#ff1f4d;text-decoration:none}.wrap{max-width:480px;margin:auto;padding:8px 20px 28px}
-.top{max-width:480px;margin:auto;display:flex;align-items:center;gap:12px;padding:20px 20px 8px}.logo{width:46px;height:46px;border-radius:50%;background:#1a050a;border:1px solid #ff1f4d66;display:grid;place-items:center;font-size:23px}
-.brand{font-weight:900;font-size:17px}.signed{color:#9ca3af;font-size:13px}.access{margin-left:auto;width:46px;height:46px;border-radius:50%;background:#ff1f4d;color:#fff;display:grid;place-items:center;font-size:20px;box-shadow:0 8px 24px #ff1f4d55}
-h1{font-size:40px;line-height:1.05;margin:16px 0 10px;letter-spacing:-1px}.desc{color:#a3a3a3;line-height:1.55;font-size:15px}
-.card{background:#101010;border:1px solid #ff1f4d2e;border-radius:32px;padding:22px;margin:16px 0;box-shadow:0 14px 34px #000}
-.label{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9ca3af;font-weight:800}
-.badge{display:inline-block;background:#2a0a12;color:#ff5c7a;border:1px solid #ff1f4d55;border-radius:999px;padding:6px 12px;font-size:10px;letter-spacing:2px;font-weight:900}
-.avatar{width:58px;height:58px;border-radius:50%;background:#2a0a12;border:1px solid #ff1f4d66;color:#ff5c7a;display:grid;place-items:center;font-size:26px;font-weight:900;flex:none}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}.stat{background:#101010;border:1px solid #262626;border-radius:28px;padding:20px}.big{font-size:30px;font-weight:900}
-button,.btn{display:block;width:100%;padding:17px 20px;border:0;border-radius:999px;background:#ff1f4d;color:#fff;font-weight:900;cursor:pointer;text-decoration:none;text-align:center;font-size:16px;margin:12px 0;box-shadow:0 10px 26px #ff1f4d33}
-.btn2{background:#1a1a1a;border:1px solid #333;color:#fff;box-shadow:none}.prize{font-size:24px;color:#ff1f4d;font-weight:900}.muted{color:#a3a3a3;font-size:14px;line-height:1.5}
-input,select{width:100%;padding:16px 20px;margin:8px 0 14px;border-radius:999px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
-textarea{width:100%;padding:16px 20px;margin:8px 0 14px;border-radius:26px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
-.win{background:#2a0a12;border:1px solid #ff1f4d;border-radius:24px;padding:14px 18px;font-weight:900}
-.msg{background:#1c1c1c;border:1px solid #ff1f4d55;border-radius:26px;padding:16px 20px;margin:12px 0}.err{background:#2a0a12}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #262626;text-align:left}
-.empty{text-align:center;padding:38px 22px}.empty .ico{width:72px;height:72px;margin:auto;border-radius:50%;background:#2a0a12;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:32px}
-.bottom{position:fixed;left:14px;right:14px;bottom:14px;max-width:452px;margin:auto;background:#0b0b0bf2;border:1px solid #2a2a2a;border-radius:32px;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;backdrop-filter:blur(14px);padding:8px 6px;box-shadow:0 18px 40px #000}
-.bottom button{background:none;margin:0;padding:9px 1px 8px;border-radius:999px;color:#8b8b8b;font-size:9px;letter-spacing:.6px;box-shadow:none}.bottom button span{display:block;font-size:20px;margin-bottom:3px}.bottom button.on{color:#fff;background:#ff1f4d}
-section{display:none}section.on{display:block}.step{display:flex;gap:14px;margin:16px 0;align-items:flex-start}.num{width:34px;height:34px;border-radius:50%;background:#ff1f4d;display:grid;place-items:center;font-weight:900;flex:none}
-.search{border-radius:999px!important;padding-left:22px!important}
-@media(min-width:700px){h1{font-size:48px}}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#050505;color:#f5f5f5;padding-bottom:86px;background-image:radial-gradient(120% 340px at 50% 0,#3d0714 0,#1a0309 45%,#050505 78%)}
+a{color:#ff2e63;text-decoration:none}.wrap{max-width:520px;margin:auto;padding:26px 28px 30px}
+.top{max-width:520px;margin:auto;display:flex;align-items:center;gap:14px;padding:16px 28px 14px;border-bottom:1px solid #2a2a2a;background:rgba(5,5,5,.72)}
+.logo{width:44px;height:44px;border-radius:9px;background:#16040a;border:1px solid #ff2e63;display:grid;place-items:center;color:#ff2e63;box-shadow:0 0 18px #ff2e6344;flex:none}
+.brand{font-weight:800;font-size:15px}.signed{color:#a8a8a8;font-size:13px;margin-top:2px;max-width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.access{margin-left:auto;width:52px;height:42px;border-radius:8px;background:transparent;border:1px solid #333;color:#ddd;display:grid;place-items:center;cursor:pointer;flex:none}
+.access.pink{background:#ff0f4f;border-color:#ff0f4f;color:#fff}
+.eyebrow{font-size:11px;letter-spacing:3.5px;text-transform:uppercase;color:#ff5c7a;font-weight:600}
+h1{font-size:29px;line-height:1.15;margin:10px 0 10px;font-weight:800;letter-spacing:-.3px}
+.desc{color:#b5b5b5;line-height:1.5;font-size:15px;margin:0 0 22px}
+.card{background:rgba(16,16,18,.92);border:1px solid #3a1220;border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.label{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#b5b5b5;font-weight:600}
+.badge{margin-left:auto;background:transparent;color:#c9c9c9;border:1px solid #3a3a3a;border-radius:999px;padding:7px 13px;font-size:10px;letter-spacing:2px;font-weight:700;flex:none}
+.avatar{width:64px;height:64px;border-radius:50%;background:#1d1d20;border:1px solid #3a3a3a;color:#ff5c7a;display:grid;place-items:center;font-size:26px;font-weight:700;flex:none;overflow:hidden;background-size:cover;background-position:center}
+.avatar.sm{width:46px;height:46px;font-size:18px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.stat{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:12px;padding:16px;display:flex;gap:14px;align-items:center}
+.stat .ic{width:42px;height:42px;border-radius:9px;background:#330a16;color:#ff5c7a;display:grid;place-items:center;flex:none}
+.big{font-size:19px;font-weight:800;color:#ff2e63;line-height:1}.stat .label{margin-top:5px;letter-spacing:2px}
+button,.btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:15px 16px;border:1px solid #ff0f4f;border-radius:9px;background:#ff0f4f;color:#fff;font-weight:700;cursor:pointer;text-decoration:none;text-align:center;font-size:15px;margin:0;box-shadow:0 8px 24px rgba(255,15,79,.35);font-family:inherit}
+.btn2{background:rgba(14,14,16,.9);border:1px solid #333;color:#f5f5f5;box-shadow:none}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.prize{font-size:20px;color:#ff2e63;font-weight:800}.muted{color:#a8a8a8;font-size:14px;line-height:1.5}
+input,select,textarea{width:100%;padding:15px 16px;margin:9px 0 16px;border-radius:9px;border:1px solid #333;background:#17171a;color:#fff;font-size:15px;font-family:inherit;outline:none}
+input:focus,textarea:focus,select:focus{border-color:#ff2e63}
+.code-input{text-align:center;letter-spacing:6px;font-size:19px;text-transform:uppercase;padding:19px 12px}
+.win{background:#2a0a12;border:1px solid #ff2e63;border-radius:10px;padding:14px 16px;font-weight:800}
+.msg{background:#17171a;border:1px solid #ff2e6355;border-radius:10px;padding:14px 16px;margin:12px 0}.err{background:#2a0a12}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #2a2a2a;text-align:left}
+.stepbox{background:#17171a;border:1px solid #2c2c2c;border-radius:10px;padding:15px 16px;color:#bdbdbd;font-size:14.5px;line-height:1.5;margin:12px 0}
+.gs-title{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;color:#fff}
+.gs-title svg{color:#ff2e63}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:rgba(8,8,9,.97);border-top:1px solid #262626;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;padding:9px 4px calc(10px + env(safe-area-inset-bottom))}
+.bottom button{background:none;border:0;margin:0;padding:2px 1px;color:#bdbdbd;font-size:10px;letter-spacing:1.2px;font-weight:600;box-shadow:none;flex-direction:column;gap:5px;border-radius:0}
+.bottom button svg{width:22px;height:22px}.bottom button.on{color:#ff2e63}
+section{display:none}section.on{display:block}
+.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:16px}
+.preset{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:26px;cursor:pointer;border:2px solid transparent;color:#fff}
+.preset.sel{border-color:#fff}
+.post-head{display:flex;gap:13px;align-items:center}.post-name{font-weight:800}.post-date{color:#9a9a9a;font-size:13px}
+.reacts{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
+.react{width:auto;padding:7px 13px;border-radius:999px;background:transparent;border:1px solid #333;color:#ddd;box-shadow:none;font-size:14px}
+.chatbox{background:rgba(13,13,15,.94);border:1px solid #3a1220;border-radius:14px;padding:18px 16px 16px;margin-top:14px}
+.bubble{max-width:72%;background:#1b1b1e;border-radius:10px;padding:10px 13px;margin:0 0 14px}
+.bubble .who{font-weight:800;font-size:13.5px}.bubble .when{color:#9a9a9a;font-weight:400;font-size:12.5px;margin-left:7px}
+.bubble .txt{margin-top:3px;font-size:15px}
+.msgrow{display:flex;gap:12px;align-items:flex-start}.msgrow.mine{flex-direction:row-reverse}
+.msgrow.mine .bubble{background:#3d0a18}
+.chat-form{display:flex;gap:12px;margin-top:8px}.chat-form input{margin:0;flex:1}
+.send{width:54px;flex:none;padding:0;height:52px}
+.post-form{display:flex;gap:14px}.post-form textarea{margin:0;min-height:86px;resize:vertical}
+.news-box{background:rgba(16,16,18,.92);border:1px solid #2c2c2c;border-radius:10px;padding:17px 16px;color:#c9c9c9;font-size:15px}
+svg{display:block}
 """
 
 
@@ -330,10 +370,16 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "text/csv")
             self.send_header("Content-Disposition", "attachment; filename=participantes.csv")
             self.end_headers(); return self.wfile.write(data)
-        # público — diseño exacto referencia giveawayhuby (oscuro/rojo, nav inferior 6)
+        # público — diseño exacto del video de referencia (tarjetas ~14px,
+        # botones 9px, barra inferior plana, glow granate arriba)
         c = db()
         gs = c.execute("SELECT * FROM giveaways ORDER BY status='active' DESC, id DESC").fetchall()
-        total_entries = c.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+        posts = c.execute("SELECT * FROM posts ORDER BY id DESC LIMIT 50").fetchall()
+        chats = c.execute("SELECT * FROM chat ORDER BY id DESC LIMIT 100").fetchall()[::-1]
+        n_posts = c.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
+        n_chat = c.execute("SELECT COUNT(*) FROM chat").fetchone()[0]
+        ann_row = c.execute("SELECT v FROM settings WHERE k='announcement'").fetchone()
+        announcement = ann_row[0] if ann_row else ""
         cards = ""
         for g in gs:
             n = c.execute("SELECT COUNT(*) FROM entries WHERE giveaway_id=?", (g["id"],)).fetchone()[0]
@@ -348,64 +394,231 @@ class H(BaseHTTPRequestHandler):
                 <input name=name placeholder='Your name' required maxlength=60>
                 <input name=contact placeholder='Telegram @username or email' required maxlength=80>
                 <button>🎁 Enter giveaway</button></form>"""
-            cards += f"""<div class=card><span class=badge>{'ACTIVE' if g['status']=='active' and not g['winner_entry'] else 'CLOSED'}</span>
+            cards += f"""<div class=card><span class=eyebrow>{'ACTIVE' if g['status']=='active' and not g['winner_entry'] else 'CLOSED'}</span>
             <span class=muted> · {n} entries</span>
-            <h2>{esc(g['title'])}</h2><div class=prize>{esc(g['prize'])}</div>
+            <h2 style='margin:10px 0 6px'>{esc(g['title'])}</h2><div class=prize>{esc(g['prize'])}</div>
             <p class=muted>{esc(g['description'])}</p><p class=muted>Ends: {fmt_date(g['ends_at'])}</p>{win}{form}</div>"""
+        def dstr(ts): return time.strftime("%d %b", time.localtime(ts)).lower() if ts else ""
+        def av(name, avatar, cls="avatar sm"):
+            if avatar and (avatar.startswith("data:image") or avatar.startswith("http")):
+                return f"<div class='{cls}' style=\"background-image:url('{esc(avatar)}')\"></div>"
+            if avatar:
+                return f"<div class='{cls}' style='background:{esc(avatar)};color:#fff'>{(esc(name)[:1] or 'G').upper()}</div>"
+            return f"<div class='{cls}'>{(esc(name)[:1] or 'G').upper()}</div>"
+        post_cards = ""
+        for po in posts:
+            post_cards += f"""<div class=card><div class=post-head>{av(po['name'], po['avatar'])}
+            <div><div class=post-name>{esc(po['country'])} {esc(po['name'])}</div>
+            <div class=post-date>{dstr(po['created_at'])}</div></div></div>
+            <p style='font-size:16px;margin:15px 0'>{esc(po['body'])}</p>
+            <div class=row style='justify-content:space-between;border-top:1px solid #2a2a2a;padding-top:12px'>
+            <span class=muted>No reactions yet</span><span class=muted>0 comments</span></div>
+            <div class=reacts>{''.join(f"<button type=button class=react>{e} 0</button>" for e in ['🔥','❤️','😂','😮','👏','💬','🤍'])}</div></div>"""
+        chat_rows = ""
+        for m in chats:
+            chat_rows += f"""<div class='msgrow' data-name="{esc(m['name'])}">{av(m['name'], m['avatar'])}
+            <div class=bubble><span class=who>{esc(m['country'])} {esc(m['name'])}</span><span class=when>{dstr(m['created_at'])}</span>
+            <div class=txt>{esc(m['body'])}</div></div></div>"""
         c.close()
         msg = f"<div class='msg'>{esc(q['msg'])}</div>" if q.get("msg") else ""
-        signin = """<div class=card><div class=label>Welcome back</div><h2 style='font-size:34px;margin:10px 0'>Sign in</h2>
-        <form method=post action=/admin/login>
-        <label class=label>Email</label><input name=email type=email required autocomplete=username placeholder='you@email.com'>
-        <label class=label>Password</label><input name=password type=password required autocomplete=current-password placeholder='••••••••'>
-        <p style='text-align:right'><a href='#'>Forgot password?</a></p>
-        <button>Sign in</button></form>
-        <p class=muted style='text-align:center'>New here? <a href='#' onclick="show('home');return false">Create account</a></p></div>"""
+        I = {
+         'gift': "<svg width=22 height=22 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><rect x=3 y=8 width=18 height=4/><path d='M5 12v9h14v-9M12 8v13M12 8s-4 0-4-2.5S12 3 12 8zm0 0s4 0 4-2.5S12 3 12 8z'/></svg>",
+         'home': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M3 11 12 3l9 8'/><path d='M5 10v11h14V10'/></svg>",
+         'user': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><circle cx=12 cy=8 r=4/><path d='M4 21c1.5-4 5-6 8-6s6.5 2 8 6'/></svg>",
+         'feed': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z'/><path d='M8 11h8M8 15h5'/></svg>",
+         'chat': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M21 12a9 9 0 1 1-4-7.5L21 4l-.8 3.6A8.9 8.9 0 0 1 21 12z'/></svg>",
+         'bell': "<svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M18 16v-5a6 6 0 1 0-12 0v5l-2 3h16z'/><path d='M10 21a2 2 0 0 0 4 0'/></svg>",
+         'out': "<svg width=20 height=20 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='m16 17 5-5-5-5M21 12H9'/></svg>",
+         'send': "<svg width=20 height=20 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='m22 2-11 11M22 2l-7 20-4-9-9-4z'/></svg>",
+         'spark': "<svg width=19 height=19 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8'/></svg>",
+         'cam': "<svg width=19 height=19 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M4 8h3l2-3h6l2 3h3v11H4z'/><circle cx=12 cy=13 r=3.5/></svg>",
+         'trash': "<svg width=18 height=18 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><path d='M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14'/></svg>",
+         'check': "<svg width=18 height=18 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2.5><path d='m4 12 5 5L20 6'/></svg>",
+        }
+        presets = "".join(
+            f"<div class=preset data-bg='{bg}' style='background:{bg}' onclick=\"pickPreset(this)\">{ic}</div>"
+            for bg, ic in [("#c2183f","👤"),("#b45a1b","🤖"),("#1d9e6c","⬢"),("#2b6cb0","🌙"),
+                           ("#7b2fbf","★"),("#c9a227","🤖")] * 2)
+        countries = "".join(f"<option>{f} {n}</option>" for f, n in [
+            ("🇪🇸","Spain"),("🇻🇪","Venezuela"),("🇲🇽","Mexico"),("🇨🇴","Colombia"),
+            ("🇦🇷","Argentina"),("🇵🇪","Peru"),("🇨🇱","Chile"),("🇧🇷","Brazil"),
+            ("🇺🇸","United States"),("🇹🇷","Türkiye"),("🇵🇹","Portugal"),("🇮🇹","Italy")])
         body = f"""
-        <div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Signed out</div></div>
-        <a class=access href='#' onclick="show('signin');return false" aria-label='Sign in'>↪</a></div>
+        <div class=top><div class=logo>{I['gift']}</div>
+        <div><div class=brand>CPM Giveaway Hub</div><div class=signed id=hdr-sub>Signed out</div></div>
+        <button class='access pink' id=hdr-btn onclick="show('profile')" aria-label='Sign in'>{I['out']}</button></div>
         <div class=wrap>{msg}
         <section id=home class=on>
-          <div class=label>Dashboard</div>
-          <h1>Dashboard</h1>
+          <div class=eyebrow>Dashboard</div>
+          <h1 id=home-title>CPM Giveaway Hub</h1>
           <p class=desc>Redeem drops, post to the feed and chat with the community.</p>
-          <div class=card><div class=row style='align-items:center'><div class=avatar>G</div><div style='flex:1'><h2 style='margin:2px 0'>Guest</h2><div class=muted>Not signed in</div></div><span class=badge>INCOMPLETE</span></div></div>
-          <div class=stats><div class=stat><div class=big>0</div><div class=label>Posts</div></div>
-          <div class=stat><div class=big>0</div><div class=label>Messages</div></div></div>
-          <button onclick="show('signin')">Redeem code</button>
-          <button class=btn2 onclick="show('feed')">Community feed</button>
-          <div class=card><div class=label>Getting started</div>
-            <div class=step><div class=num>1</div><div><div class=muted>Set a username, country flag and a photo or preset avatar in Profile.</div></div></div>
-            <div class=step><div class=num>2</div><div><div class=muted>Claim your code in Redeem, then copy the account details.</div></div></div>
-            <div class=step><div class=num>3</div><div><div class=muted>Say hello in Live chat or share an update on the feed.</div></div></div>
+          <div class=card><div class=row style='align-items:center;flex-wrap:nowrap'><div class=avatar id=home-av>G</div>
+          <div style='min-width:0'><div style='font-weight:800;font-size:17px' id=home-name>Guest</div>
+          <div class=muted id=home-sub>Not signed in</div></div><span class=badge id=home-badge>INCOMPLETE</span></div></div>
+          <div class=stats>
+            <div class=stat><div class=ic>{I['feed']}</div><div><div class=big>{n_posts}</div><div class=label>Posts</div></div></div>
+            <div class=stat><div class=ic>{I['chat']}</div><div><div class=big>{n_chat}</div><div class=label>Messages</div></div></div>
           </div>
-          <div class=label style='margin-top:26px'>Active giveaways</div>
+          <div class=duo>
+            <button onclick="show('redeem')">{I['gift']} Redeem code</button>
+            <button class=btn2 onclick="show('feed')">{I['feed']} Community feed</button>
+          </div>
+          <div class=card>
+            <div class=gs-title>{I['spark']} Getting started</div>
+            <div class=stepbox>Set a username, country flag and a photo or preset avatar in Profile.</div>
+            <div class=stepbox>Claim your code in Redeem, then copy the account details.</div>
+            <div class=stepbox>Say hello in Live chat or share an update on the feed.</div>
+          </div>
+          <div class=eyebrow style='margin-top:26px'>Active giveaways</div>
           {cards or '<div class=card><p class=muted>No giveaways yet.</p></div>'}
         </section>
-        <section id=profile><div class=label>Profile</div><h1>Profile</h1>
-          <div class=card empty><div class=ico>👤</div><h2>You're browsing as a guest</h2><p class=muted>Sign in to see your profile, entries and rewards.</p>
-          <button onclick="show('signin')">Sign in to continue</button></div></section>
-        <section id=redeem><div class=label>Redeem</div><h1>Redeem code</h1>{signin}</section>
-        <section id=feed><div class=label>Community</div><h1>Feed</h1>
-          <input class=search placeholder='Search posts or people…'>
-          <div class=card empty><div class=ico>💬</div><h2>No posts yet</h2><p class=muted>Be the first to share something with the community</p></div></section>
-        <section id=chat><div class=label>Chat</div><h1>Chat</h1>{signin}</section>
-        <section id=news><div class=label>Announcements</div><h1>News</h1>
-          <div class=card empty><div class=ico>📰</div><h2>No news yet</h2><p class=muted>Announcements will appear here</p></div></section>
-        <section id=signin>{signin}</section>
-        <p class=muted style='text-align:center'><a href=/admin>Admin</a> · ZYN</p>
+        <section id=profile>
+          <div class=eyebrow>Profile</div><h1>Your profile</h1>
+          <p class=desc>Set a username and an avatar to unlock redeem, feed and chat.</p>
+          <div class=card>
+            <div class=row style='align-items:center'><div class=avatar id=pf-av style='width:84px;height:84px;font-size:34px'>G</div>
+            <div><div style='font-weight:800;font-size:19px' id=pf-name>No username yet</div>
+            <div class=muted id=pf-country>No country selected</div></div></div>
+            <div class=duo>
+              <button onclick="document.getElementById('pf-file').click()">{I['cam']} Upload photo</button>
+              <button class=btn2 onclick="removePhoto()">{I['trash']} Remove</button>
+            </div>
+            <input type=file id=pf-file accept='image/png,image/jpeg' style='display:none' onchange="uploadPhoto(this)">
+            <div class=muted>JPG or PNG, auto cropped to a square.</div>
+          </div>
+          <div class=card>
+            <div class=gs-title>{I['spark']} Or pick a preset avatar</div>
+            <div class=presets>{presets}</div>
+          </div>
+          <div class=card>
+            <label class=label>Username</label>
+            <input id=pf-user placeholder='Your display name' maxlength=30>
+            <label class=label>Country</label>
+            <select id=pf-country-sel><option value=''>Select country</option>{countries}</select>
+            <label class=label>Bio</label>
+            <textarea id=pf-bio placeholder='Short bio (optional)' maxlength=160></textarea>
+            <button onclick="saveProfile()">{I['check']} Save profile</button>
+            <div class=muted id=pf-msg style='margin-top:10px'></div>
+          </div>
+        </section>
+        <section id=redeem>
+          <div class=eyebrow>Redeem</div><h1>Claim your code</h1>
+          <p class=desc>Codes are auto-uppercased. Every claim is saved to your log.</p>
+          <div class=card>
+            <label class=label>Redeem code</label>
+            <input id=rd-code class=code-input placeholder='ENTER CODE' maxlength=40
+                   oninput="this.value=this.value.toUpperCase()">
+            <div class=duo style='margin:0'>
+              <button onclick="claimCode()">{I['gift']} Claim</button>
+              <button class=btn2 onclick="document.getElementById('rd-code').value='';document.getElementById('rd-msg').innerHTML=''">Clear</button>
+            </div>
+            <div id=rd-msg style='margin-top:14px'></div>
+          </div>
+        </section>
+        <section id=feed>
+          <div class=eyebrow>Community</div><h1>Feed</h1>
+          <p class=desc>Share updates, react and comment on other members' posts.</p>
+          <div class=card>
+            <div class=post-form><div class='avatar sm' id=feed-av>G</div>
+            <textarea id=feed-txt placeholder="What's on your mind?" maxlength=500></textarea></div>
+            <div style='display:flex;justify-content:flex-end;margin-top:14px'>
+            <button style='width:auto;padding:13px 26px' onclick="postFeed()">{I['send']} Post</button></div>
+          </div>
+          {post_cards or '<div class=card><p class=muted>No posts yet. Be the first to share something with the community.</p></div>'}
+        </section>
+        <section id=chat>
+          <div class=eyebrow>Community</div><h1>Live chat</h1>
+          <p class=desc style='margin-bottom:4px'>{n_chat} messages</p>
+          <div class=chatbox>
+            <div id=chat-list>{chat_rows or '<p class=muted>No messages yet. Say hello!</p>'}</div>
+            <div class=chat-form>
+              <input id=chat-txt placeholder='Type a message...' maxlength=500
+                     onkeydown="if(event.key==='Enter')sendChat()">
+              <button class=send onclick="sendChat()" aria-label='Send'>{I['send']}</button>
+            </div>
+          </div>
+        </section>
+        <section id=news>
+          <div class=eyebrow>Announcement</div><h1>Official update</h1>
+          <div class=news-box>{esc(announcement) if announcement else 'No active announcement.'}</div>
+        </section>
         </div>
         <nav class=bottom>
-          <button data-t=home class=on onclick="show('home')"><span>⌂</span>HOME</button>
-          <button data-t=profile onclick="show('profile')"><span>👤</span>PROFILE</button>
-          <button data-t=redeem onclick="show('redeem')"><span>🎟️</span>REDEEM</button>
-          <button data-t=feed onclick="show('feed')"><span>▦</span>FEED</button>
-          <button data-t=chat onclick="show('chat')"><span>💬</span>CHAT</button>
-          <button data-t=news onclick="show('news')"><span>📰</span>NEWS</button>
+          <button data-t=home class=on onclick="show('home')">{I['home']}HOME</button>
+          <button data-t=profile onclick="show('profile')">{I['user']}PROFILE</button>
+          <button data-t=redeem onclick="show('redeem')">{I['gift']}REDEEM</button>
+          <button data-t=feed onclick="show('feed')">{I['feed']}FEED</button>
+          <button data-t=chat onclick="show('chat')">{I['chat']}CHAT</button>
+          <button data-t=news onclick="show('news')">{I['bell']}NEWS</button>
         </nav>
         <script>
+        const $=id=>document.getElementById(id);
         function show(id){{document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===id));
         document.querySelectorAll('.bottom button').forEach(x=>x.classList.toggle('on',x.dataset.t===id));window.scrollTo(0,0)}}
+        let prof=JSON.parse(localStorage.getItem('zyn_gv_profile')||'{{}}');
+        function flagOf(){{return (prof.country||'').split(' ')[0]||''}}
+        function paintAv(el){{if(!el)return;
+          if(prof.avatar&&prof.avatar.startsWith('data:')){{el.style.backgroundImage=`url(${{prof.avatar}})`;el.textContent=''}}
+          else{{el.style.backgroundImage='';el.style.background=prof.avatar||'#1d1d20';
+          el.style.color=prof.avatar?'#fff':'#ff5c7a';
+          el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
+        function paint(){{
+          const has=!!prof.username;
+          $('hdr-sub').textContent=has?prof.username:'Signed out';
+          $('hdr-btn').classList.toggle('pink',!has);
+          $('home-title').textContent=has?'Welcome, member':'CPM Giveaway Hub';
+          $('home-name').textContent=has?prof.username:'Guest';
+          $('home-sub').textContent=has?(prof.country||'Member'):'Not signed in';
+          $('home-badge').style.display=has?'none':'';
+          $('pf-name').textContent=has?prof.username:'No username yet';
+          $('pf-country').textContent=prof.country||'No country selected';
+          if(prof.username)$('pf-user').value=prof.username;
+          if(prof.country)$('pf-country-sel').value=prof.country;
+          if(prof.bio)$('pf-bio').value=prof.bio;
+          ['home-av','pf-av','feed-av'].forEach(i=>paintAv($(i)));
+          document.querySelectorAll('#chat-list .msgrow').forEach(r=>
+            r.classList.toggle('mine',has&&r.dataset.name===prof.username));
+        }}
+        function saveProfile(){{
+          const u=$('pf-user').value.trim();
+          if(!u){{$('pf-msg').textContent='Write a username first.';return}}
+          prof.username=u;prof.country=$('pf-country-sel').value;prof.bio=$('pf-bio').value.trim();
+          localStorage.setItem('zyn_gv_profile',JSON.stringify(prof));paint();
+          $('pf-msg').textContent='✅ Profile saved.';show('home');
+        }}
+        function pickPreset(el){{prof.avatar=el.dataset.bg;
+          document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('sel',x===el));paint()}}
+        function removePhoto(){{prof.avatar='';paint()}}
+        function uploadPhoto(inp){{const f=inp.files[0];if(!f)return;
+          const img=new Image();img.onload=()=>{{const cv=document.createElement('canvas');
+          cv.width=cv.height=256;const s=Math.min(img.width,img.height);
+          cv.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
+          prof.avatar=cv.toDataURL('image/jpeg',.85);paint()}};
+          img.src=URL.createObjectURL(f)}}
+        function needProfile(){{if(prof.username)return true;
+          alert('Set a username in Profile first.');show('profile');return false}}
+        async function api(path,data){{const r=await fetch(path,{{method:'POST',
+          headers:{{'Content-Type':'application/json'}},body:JSON.stringify(data)}});
+          return r.json()}}
+        async function claimCode(){{if(!needProfile())return;
+          const code=$('rd-code').value.trim().toUpperCase();if(!code)return;
+          const r=await api('/api/redeem',{{code,name:prof.username}});
+          $('rd-msg').innerHTML=r.ok?`<div class=win>🎁 ${{r.reward}}</div>`
+            :`<div class='msg err'>${{r.error||'Invalid code'}}</div>`;}}
+        async function postFeed(){{if(!needProfile())return;
+          const body=$('feed-txt').value.trim();if(!body)return;
+          const r=await api('/api/post',{{name:prof.username,country:flagOf(),
+            avatar:prof.avatar&&prof.avatar.startsWith('data:')?'':(prof.avatar||''),body}});
+          if(r.ok)location.reload();else alert(r.error||'Error')}}
+        async function sendChat(){{if(!needProfile())return;
+          const body=$('chat-txt').value.trim();if(!body)return;
+          const r=await api('/api/chat',{{name:prof.username,country:flagOf(),
+            avatar:prof.avatar&&prof.avatar.startsWith('data:')?'':(prof.avatar||''),body}});
+          if(r.ok){{sessionStorage.setItem('zyn_gv_tab','chat');location.reload()}}
+          else alert(r.error||'Error')}}
+        paint();
+        const t=sessionStorage.getItem('zyn_gv_tab');
+        if(t){{sessionStorage.removeItem('zyn_gv_tab');show(t)}}
         </script>"""
         self.send_html(page("CPM Giveaway Hub", body))
 
@@ -445,12 +658,27 @@ class H(BaseHTTPRequestHandler):
               <textarea name=description>{esc(g['description'])}</textarea>
               <label class=muted>Días restantes</label><input name=days type=number value=7 min=0>
               <button>Guardar</button></form></details></div>"""
+        ann_r = c.execute("SELECT v FROM settings WHERE k='announcement'").fetchone()
+        announcement = ann_r[0] if ann_r else ""
+        codes_html = "<br>".join(
+            f"{esc(r['code'])} → {esc(r['reward'])}" + (f" · reclamado por {esc(r['claimed_by'])}" if r['claimed_by'] else " · libre")
+            for r in c.execute("SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 30").fetchall()) or "Sin códigos todavía."
         c.close()
         msg = f"<div class=msg>{esc(q['msg'])}</div>" if q.get("msg") else ""
         body = f"""<div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Admin Panel</div></div></div><div class=wrap>{msg}
         <div class=stats><div class=card><div class=big>{len(gs)}</div>Sorteos</div>
         <div class=card><div class=big>{total_e}</div>Participantes</div>
         <div class=card><a class=btn href=/admin/export>⬇️ Exportar CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Keys/subs viejas (migración GG)</a><br><br><a class='btn btn2' href=/admin/logout>Salir</a></div></div>
+        <div class=card style='margin:14px 0'><h3>📣 Anuncio (NEWS)</h3>
+        <form method=post action=/admin/announcement>
+        <textarea name=announcement placeholder='No active announcement.'>{esc(announcement)}</textarea>
+        <button>Guardar anuncio</button></form></div>
+        <div class=card style='margin:14px 0'><h3>🎟️ Código de canje (REDEEM)</h3>
+        <form method=post action=/admin/code>
+        <input name=code placeholder='CODIGO' required style='text-transform:uppercase'>
+        <input name=reward placeholder='Premio / datos de la cuenta' required>
+        <button>Crear código</button></form>
+        <p class=muted>{codes_html}</p></div>
         <div class=card style='margin:14px 0'><h3>➕ Nuevo sorteo</h3><form method=post action=/admin/save>
         <input name=title placeholder='Título' required><input name=prize placeholder='Premio' required>
         <textarea name=description placeholder='Descripción'></textarea>
@@ -459,7 +687,37 @@ class H(BaseHTTPRequestHandler):
         self.send_html(page("Admin — ZYN Giveaway", body))
 
     def do_POST(self):
-        u = urlparse(self.path); f = self.form()
+        u = urlparse(self.path)
+        if u.path in ("/api/post", "/api/chat", "/api/redeem"):
+            n = int(self.headers.get("Content-Length", 0))
+            try: d = json.loads(self.rfile.read(n).decode() or "{}")
+            except Exception: d = {}
+            name = str(d.get("name", "")).strip()[:30]
+            body = str(d.get("body", "")).strip()[:500]
+            country = str(d.get("country", "")).strip()[:8]
+            avatar = str(d.get("avatar", "")).strip()[:40]
+            if avatar and not re.fullmatch(r"#[0-9a-fA-F]{6}", avatar): avatar = ""
+            def jout(obj, code=200):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers(); self.wfile.write(json.dumps(obj).encode())
+            if not name: return jout({"ok": False, "error": "Set a username in Profile first."}, 400)
+            c = db()
+            if u.path == "/api/redeem":
+                code = str(d.get("code", "")).strip().upper()[:40]
+                r = c.execute("SELECT * FROM redeem_codes WHERE code=?", (code,)).fetchone()
+                if not r: c.close(); return jout({"ok": False, "error": "Invalid code."}, 404)
+                if r["claimed_by"]:
+                    c.close(); return jout({"ok": False, "error": "This code was already claimed."}, 409)
+                c.execute("UPDATE redeem_codes SET claimed_by=?,claimed_at=? WHERE id=?",
+                          (name, int(time.time()), r["id"])); c.commit(); c.close()
+                return jout({"ok": True, "reward": r["reward"]})
+            if not body: c.close(); return jout({"ok": False, "error": "Write something first."}, 400)
+            table = "posts" if u.path == "/api/post" else "chat"
+            c.execute(f"INSERT INTO {table}(name,country,avatar,body,created_at) VALUES(?,?,?,?,?)",
+                      (name, country, avatar, body, int(time.time())))
+            c.commit(); c.close(); return jout({"ok": True})
+        f = self.form()
         if u.path == "/enter":
             name, contact = f.get("name","").strip(), f.get("contact","").strip().lower()
             if not name or not contact: return self.redirect("/?msg=" + quote("Completa nombre y contacto"))
@@ -503,6 +761,16 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/admin/delete":
             c.execute("DELETE FROM entries WHERE giveaway_id=?", (f["id"],))
             c.execute("DELETE FROM giveaways WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Sorteo borrado"
+        elif u.path == "/admin/announcement":
+            c.execute("INSERT INTO settings(k,v) VALUES('announcement',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                      (f.get("announcement", "").strip()[:500],)); c.commit(); msg = "✅ Anuncio guardado"
+        elif u.path == "/admin/code":
+            try:
+                c.execute("INSERT INTO redeem_codes(code,reward,created_at) VALUES(?,?,?)",
+                          (f.get("code", "").strip().upper(), f.get("reward", "").strip(), int(time.time())))
+                c.commit(); msg = "✅ Código creado"
+            except sqlite3.IntegrityError:
+                msg = "⚠️ Ese código ya existe"
         elif u.path == "/admin/entry/delete":
             c.execute("DELETE FROM entries WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Participante borrado"
         else:
