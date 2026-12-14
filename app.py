@@ -103,27 +103,29 @@ def valid_cookie(v):
 
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#000;color:#fff;padding-bottom:92px}
-a{color:#ff1f4d;text-decoration:none}.wrap{max-width:520px;margin:auto;padding:18px 18px 28px}
-.top{display:flex;align-items:center;gap:12px;padding:18px}.logo{width:44px;height:44px;border-radius:14px;background:#1a050a;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:24px}
-.brand{font-weight:900;font-size:18px}.signed{color:#9ca3af;font-size:13px}.access{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#ff1f4d;color:#fff;display:grid;place-items:center;font-size:20px}
-h1{font-size:42px;line-height:1.02;margin:18px 0 12px;letter-spacing:-1px}.desc{color:#a3a3a3;line-height:1.55;font-size:16px}
-.card{background:#111;border:1px solid #ff1f4d33;border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 12px 30px #000}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#000;color:#fff;padding-bottom:118px}
+a{color:#ff1f4d;text-decoration:none}.wrap{max-width:480px;margin:auto;padding:8px 20px 28px}
+.top{max-width:480px;margin:auto;display:flex;align-items:center;gap:12px;padding:20px 20px 8px}.logo{width:46px;height:46px;border-radius:50%;background:#1a050a;border:1px solid #ff1f4d66;display:grid;place-items:center;font-size:23px}
+.brand{font-weight:900;font-size:17px}.signed{color:#9ca3af;font-size:13px}.access{margin-left:auto;width:46px;height:46px;border-radius:50%;background:#ff1f4d;color:#fff;display:grid;place-items:center;font-size:20px;box-shadow:0 8px 24px #ff1f4d55}
+h1{font-size:40px;line-height:1.05;margin:16px 0 10px;letter-spacing:-1px}.desc{color:#a3a3a3;line-height:1.55;font-size:15px}
+.card{background:#101010;border:1px solid #ff1f4d2e;border-radius:32px;padding:22px;margin:16px 0;box-shadow:0 14px 34px #000}
 .label{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9ca3af;font-weight:800}
-.badge{display:inline-block;background:#2a0a12;color:#ff5c7a;border:1px solid #ff1f4d55;border-radius:999px;padding:5px 10px;font-size:10px;letter-spacing:2px;font-weight:900}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}.stat{background:#111;border:1px solid #262626;border-radius:20px;padding:18px}.big{font-size:30px;font-weight:900}
-button,.btn{display:block;width:100%;padding:16px 18px;border:0;border-radius:16px;background:#ff1f4d;color:#fff;font-weight:900;cursor:pointer;text-decoration:none;text-align:center;font-size:16px;margin:10px 0}
-.btn2{background:#1c1c1c;border:1px solid #333;color:#fff}.prize{font-size:24px;color:#ff1f4d;font-weight:900}.muted{color:#a3a3a3;font-size:14px;line-height:1.5}
-input,textarea,select{width:100%;padding:15px;margin:8px 0 14px;border-radius:14px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
-.win{background:#2a0a12;border:1px solid #ff1f4d;border-radius:14px;padding:12px;font-weight:900}
-.msg{background:#1c1c1c;border:1px solid #ff1f4d55;border-radius:16px;padding:14px;margin:12px 0}.err{background:#2a0a12}
+.badge{display:inline-block;background:#2a0a12;color:#ff5c7a;border:1px solid #ff1f4d55;border-radius:999px;padding:6px 12px;font-size:10px;letter-spacing:2px;font-weight:900}
+.avatar{width:58px;height:58px;border-radius:50%;background:#2a0a12;border:1px solid #ff1f4d66;color:#ff5c7a;display:grid;place-items:center;font-size:26px;font-weight:900;flex:none}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}.stat{background:#101010;border:1px solid #262626;border-radius:28px;padding:20px}.big{font-size:30px;font-weight:900}
+button,.btn{display:block;width:100%;padding:17px 20px;border:0;border-radius:999px;background:#ff1f4d;color:#fff;font-weight:900;cursor:pointer;text-decoration:none;text-align:center;font-size:16px;margin:12px 0;box-shadow:0 10px 26px #ff1f4d33}
+.btn2{background:#1a1a1a;border:1px solid #333;color:#fff;box-shadow:none}.prize{font-size:24px;color:#ff1f4d;font-weight:900}.muted{color:#a3a3a3;font-size:14px;line-height:1.5}
+input,select{width:100%;padding:16px 20px;margin:8px 0 14px;border-radius:999px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
+textarea{width:100%;padding:16px 20px;margin:8px 0 14px;border-radius:26px;border:1px solid #333;background:#0a0a0a;color:#fff;font-size:16px}
+.win{background:#2a0a12;border:1px solid #ff1f4d;border-radius:24px;padding:14px 18px;font-weight:900}
+.msg{background:#1c1c1c;border:1px solid #ff1f4d55;border-radius:26px;padding:16px 20px;margin:12px 0}.err{background:#2a0a12}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row form{flex:1}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #262626;text-align:left}
-.empty{text-align:center;padding:34px 20px}.empty .ico{width:64px;height:64px;margin:auto;border-radius:18px;background:#2a0a12;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:30px}
-.bottom{position:fixed;left:0;right:0;bottom:0;background:#050505f2;border-top:1px solid #262626;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;backdrop-filter:blur(12px)}
-.bottom button{background:none;margin:0;padding:10px 2px 12px;border-radius:0;color:#8b8b8b;font-size:10px;letter-spacing:1px}.bottom button span{display:block;font-size:21px;margin-bottom:4px}.bottom button.on{color:#ff1f4d}
-section{display:none}section.on{display:block}.step{display:flex;gap:12px;margin:14px 0}.num{width:30px;height:30px;border-radius:50%;background:#ff1f4d;display:grid;place-items:center;font-weight:900;flex:none}
-.search{border-radius:999px!important;padding-left:20px!important}
-@media(min-width:700px){.wrap{max-width:620px}h1{font-size:54px}}
+.empty{text-align:center;padding:38px 22px}.empty .ico{width:72px;height:72px;margin:auto;border-radius:50%;background:#2a0a12;border:1px solid #ff1f4d55;display:grid;place-items:center;font-size:32px}
+.bottom{position:fixed;left:14px;right:14px;bottom:14px;max-width:452px;margin:auto;background:#0b0b0bf2;border:1px solid #2a2a2a;border-radius:32px;display:grid;grid-template-columns:repeat(6,1fr);z-index:50;backdrop-filter:blur(14px);padding:8px 6px;box-shadow:0 18px 40px #000}
+.bottom button{background:none;margin:0;padding:9px 1px 8px;border-radius:999px;color:#8b8b8b;font-size:9px;letter-spacing:.6px;box-shadow:none}.bottom button span{display:block;font-size:20px;margin-bottom:3px}.bottom button.on{color:#fff;background:#ff1f4d}
+section{display:none}section.on{display:block}.step{display:flex;gap:14px;margin:16px 0;align-items:flex-start}.num{width:34px;height:34px;border-radius:50%;background:#ff1f4d;display:grid;place-items:center;font-weight:900;flex:none}
+.search{border-radius:999px!important;padding-left:22px!important}
+@media(min-width:700px){h1{font-size:48px}}
 """
 
 
@@ -365,20 +367,20 @@ class H(BaseHTTPRequestHandler):
         <div class=wrap>{msg}
         <section id=home class=on>
           <div class=label>Dashboard</div>
-          <h1>Win CPM<br>rewards.</h1>
-          <p class=desc>Join giveaways, redeem codes and connect with the CPM community. Winners are announced right here.</p>
-          <div class=card><div class=row style='justify-content:space-between'><div><div class=label>Guest</div><h2 style='margin:8px 0'>Not signed in</h2><p class=muted>Sign in to complete your profile.</p></div><span class=badge>INCOMPLETE</span></div></div>
+          <h1>Dashboard</h1>
+          <p class=desc>Redeem drops, post to the feed and chat with the community.</p>
+          <div class=card><div class=row style='align-items:center'><div class=avatar>G</div><div style='flex:1'><h2 style='margin:2px 0'>Guest</h2><div class=muted>Not signed in</div></div><span class=badge>INCOMPLETE</span></div></div>
           <div class=stats><div class=stat><div class=big>0</div><div class=label>Posts</div></div>
           <div class=stat><div class=big>0</div><div class=label>Messages</div></div></div>
           <button onclick="show('signin')">Redeem code</button>
           <button class=btn2 onclick="show('feed')">Community feed</button>
+          <div class=card><div class=label>Getting started</div>
+            <div class=step><div class=num>1</div><div><div class=muted>Set a username, country flag and a photo or preset avatar in Profile.</div></div></div>
+            <div class=step><div class=num>2</div><div><div class=muted>Claim your code in Redeem, then copy the account details.</div></div></div>
+            <div class=step><div class=num>3</div><div><div class=muted>Say hello in Live chat or share an update on the feed.</div></div></div>
+          </div>
           <div class=label style='margin-top:26px'>Active giveaways</div>
           {cards or '<div class=card><p class=muted>No giveaways yet.</p></div>'}
-          <div class=card><div class=label>Getting started</div>
-            <div class=step><div class=num>1</div><div><b>Sign in</b><div class=muted>Create your account or sign in.</div></div></div>
-            <div class=step><div class=num>2</div><div><b>Enter a giveaway</b><div class=muted>Pick an active giveaway and enter free.</div></div></div>
-            <div class=step><div class=num>3</div><div><b>Win rewards</b><div class=muted>Winners are announced on the giveaway card.</div></div></div>
-          </div>
         </section>
         <section id=profile><div class=label>Profile</div><h1>Profile</h1>
           <div class=card empty><div class=ico>👤</div><h2>You're browsing as a guest</h2><p class=muted>Sign in to see your profile, entries and rewards.</p>
