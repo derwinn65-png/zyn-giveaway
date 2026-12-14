@@ -57,7 +57,7 @@ def init():
     """)
     if c.execute("SELECT COUNT(*) FROM giveaways").fetchone()[0] == 0:
         c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at) VALUES(?,?,?,?,?,?)",
-                  ("Sorteo ZYN", "1 KEY Premium 30 días", "Participa gratis. El ganador se anuncia aquí.", int(time.time())+7*86400, "active", int(time.time())))
+                  ("ZYN Giveaway", "1 Premium KEY (30 days)", "Enter for free. The winner is announced here.", int(time.time())+7*86400, "active", int(time.time())))
     c.commit(); c.close()
 
 
@@ -207,20 +207,20 @@ def active_count():
         return 0
 
 def welcome_text(user):
-    name = esc(user.get("first_name") or "amigo")
+    name = esc(user.get("first_name") or "friend")
     if user.get("last_name"):
         name += " " + esc(user["last_name"])
-    username = ("@" + esc(user["username"])) if user.get("username") else "sin @usuario"
-    admin_line = "\n👑 <b>Admin</b> — tienes el botón Open Admin Panel abajo." if is_bot_admin(user.get("id")) else ""
+    username = ("@" + esc(user["username"])) if user.get("username") else "no @username"
+    admin_line = "\n👑 <b>Admin</b> — you have the Open Admin Panel button below." if is_bot_admin(user.get("id")) else ""
     return (
         "🎁 <b>ZYN GIVEAWAY HUB</b>\n"
         "════════════════════\n"
-        f"👋 ¡Bienvenido, <b>{name}</b>!\n\n"
-        f"🆔 Tu ID: <code>{user.get('id')}</code>\n"
-        f"👤 Usuario: {username}\n"
-        f"🎁 Sorteos activos: <b>{active_count()}</b>{admin_line}\n\n"
-        "Toca <b>Open Giveaway</b> para participar gratis. "
-        "Los ganadores se anuncian en la web. ¡Suerte! 🍀"
+        f"👋 Welcome, <b>{name}</b>!\n\n"
+        f"🆔 Your ID: <code>{user.get('id')}</code>\n"
+        f"👤 Username: {username}\n"
+        f"🎁 Active giveaways: <b>{active_count()}</b>{admin_line}\n\n"
+        "Tap <b>Open Giveaway</b> to enter for free. "
+        "Winners are announced on the website. Good luck! 🍀"
     )
 
 def welcome_keyboard(user):
@@ -228,8 +228,8 @@ def welcome_keyboard(user):
     rows = []
     if url:
         rows.append([green_btn("🎁 Open Giveaway", web_app={"url": url + "/"})])
-    rows.append([green_btn("🏆 Ver sorteos", callback_data="giveaways"),
-                 green_btn("👤 Mi perfil", callback_data="profile")])
+    rows.append([green_btn("🏆 View giveaways", callback_data="giveaways"),
+                 green_btn("👤 My profile", callback_data="profile")])
     if is_bot_admin(user.get("id")) and url:
         rows.append([green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})])
     return {"inline_keyboard": rows}
@@ -237,13 +237,13 @@ def welcome_keyboard(user):
 def giveaways_text():
     c = db()
     gs = c.execute("SELECT * FROM giveaways ORDER BY status='active' DESC, id DESC LIMIT 10").fetchall()
-    lines = ["🎁 <b>SORTEOS</b>\n"]
+    lines = ["🎁 <b>GIVEAWAYS</b>\n"]
     for g in gs:
         n = c.execute("SELECT COUNT(*) FROM entries WHERE giveaway_id=?", (g["id"],)).fetchone()[0]
-        estado = "🟢 ACTIVO" if g["status"] == "active" and not g["winner_entry"] else "🔴 CERRADO"
-        lines.append(f"{estado} · <b>{esc(g['title'])}</b>\n🏆 Premio: {esc(g['prize'])}\n👥 {n} participantes · Termina: {fmt_date(g['ends_at'])}\n")
+        estado = "🟢 ACTIVE" if g["status"] == "active" and not g["winner_entry"] else "🔴 CLOSED"
+        lines.append(f"{estado} · <b>{esc(g['title'])}</b>\n🏆 Prize: {esc(g['prize'])}\n👥 {n} entries · Ends: {fmt_date(g['ends_at'])}\n")
     c.close()
-    return "\n".join(lines) if gs else "🎁 Todavía no hay sorteos."
+    return "\n".join(lines) if gs else "🎁 No giveaways yet."
 
 def _strip_styles(obj):
     if isinstance(obj, dict):
@@ -306,9 +306,9 @@ def handle_update(upd):
         if is_bot_admin(user.get("id")):
             url = webapp_url()
             kb = {"inline_keyboard": [[green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})]]} if url else welcome_keyboard(user)
-            tg_send(chat_id, f"👑 <b>Admin Panel</b>\n👋 {esc(user.get('first_name') or '')} · 🆔 <code>{user.get('id')}</code>\nToca el botón para abrir el panel de la web (entra con tu Gmail + contraseña de admin).", kb)
+            tg_send(chat_id, f"👑 <b>Admin Panel</b>\n👋 {esc(user.get('first_name') or '')} · 🆔 <code>{user.get('id')}</code>\nTap the button to open the web panel (sign in with your admin Gmail + password).", kb)
         else:
-            tg_send(chat_id, "🔒 El Admin Panel es solo para el admin.", welcome_keyboard(user))
+            tg_send(chat_id, "🔒 The Admin Panel is for the admin only.", welcome_keyboard(user))
     elif cmd in ("/sorteos", "/giveaways"):
         tg_send(chat_id, giveaways_text(), welcome_keyboard(user))
     else:  # /start y cualquier mensaje: bienvenida personalizada con su ID y nombre
@@ -317,23 +317,23 @@ def handle_update(upd):
 def bot_loop():
     tg_api("deleteWebhook", {"drop_pending_updates": False})
     offset = 0
-    print("Bot giveaways: polling iniciado")
+    print("Giveaway bot: polling started")
     while True:
         res = tg_api("getUpdates", {"offset": offset, "timeout": 25,
                                     "allowed_updates": ["message", "callback_query"]}, timeout=35)
         if not res.get("ok"):
-            print("Bot giveaways: getUpdates error:", res.get("description"))
+            print("Giveaway bot: getUpdates error:", res.get("description"))
             time.sleep(5); continue
         for upd in res.get("result", []):
             offset = upd["update_id"] + 1
             try:
                 handle_update(upd)
             except Exception as e:
-                print("Bot giveaways: error en update:", e)
+                print("Giveaway bot: update error:", e)
 
 def start_bot():
     if not BOT_TOKEN:
-        print("Bot giveaways: BOT_TOKEN no configurado, solo web")
+        print("Giveaway bot: BOT_TOKEN not configured, web only")
         return
     threading.Thread(target=bot_loop, daemon=True).start()
 
@@ -400,9 +400,9 @@ class H(BaseHTTPRequestHandler):
             if not self.is_admin(): return self.redirect("/?tab=signin")
             out = old_keys_export()
             if not out:
-                return self.send_html(page("Sin DB vieja",
-                    "<div class=wrap><div class=card>No se encontró la base "
-                    "vieja (miniapp.db) en el volumen.</div></div>"), 404)
+                return self.send_html(page("No old DB",
+                    "<div class=wrap><div class=card>The old database "
+                    "(miniapp.db) was not found in the volume.</div></div>"), 404)
             data = json.dumps(out).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Disposition", "attachment; filename=zyn-old-keys.json")
@@ -410,11 +410,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/admin/export":
             if not self.is_admin(): return self.redirect("/?tab=signin")
             c = db(); rows = c.execute("SELECT g.title,e.name,e.contact,e.created_at FROM entries e JOIN giveaways g ON g.id=e.giveaway_id ORDER BY e.id").fetchall(); c.close()
-            buf = io.StringIO(); w = csv.writer(buf); w.writerow(["sorteo","nombre","contacto","fecha"])
+            buf = io.StringIO(); w = csv.writer(buf); w.writerow(["giveaway","name","contact","date"])
             for r in rows: w.writerow([r[0], r[1], r[2], fmt_date(r[3])])
             data = buf.getvalue().encode()
             self.send_response(200); self.send_header("Content-Type", "text/csv")
-            self.send_header("Content-Disposition", "attachment; filename=participantes.csv")
+            self.send_header("Content-Disposition", "attachment; filename=entries.csv")
             self.end_headers(); return self.wfile.write(data)
         # público — diseño exacto del video de referencia (tarjetas ~14px,
         # botones 9px, barra inferior plana, glow granate arriba)
@@ -743,45 +743,45 @@ class H(BaseHTTPRequestHandler):
             erows = "".join(f"<tr><td>{esc(e['name'])}</td><td>{esc(e['contact'])}</td><td>{fmt_date(e['created_at'])}</td>"
                             f"<td><form method=post action=/admin/entry/delete><input type=hidden name=id value={e['id']}><button class=btn2>🗑️</button></form></td></tr>" for e in entries)
             rows += f"""<div class=card style='margin:14px 0'><h3>{esc(g['title'])} — <span class=prize>{esc(g['prize'])}</span></h3>
-            <p class=muted>{g['status']} · {len(entries)} participantes · termina {fmt_date(g['ends_at'])} {win_name}</p>
+            <p class=muted>{g['status']} · {len(entries)} entries · ends {fmt_date(g['ends_at'])} {win_name}</p>
             <div class=row>
-              <form method=post action=/admin/draw><input type=hidden name=id value={g['id']}><button>🎲 Elegir ganador</button></form>
-              <form method=post action=/admin/toggle><input type=hidden name=id value={g['id']}><button class=btn2>{'Cerrar' if g['status']=='active' else 'Abrir'}</button></form>
-              <form method=post action=/admin/delete onsubmit="return confirm('¿Borrar sorteo y participantes?')"><input type=hidden name=id value={g['id']}><button class=btn2>🗑️ Borrar</button></form>
+              <form method=post action=/admin/draw><input type=hidden name=id value={g['id']}><button>🎲 Pick winner</button></form>
+              <form method=post action=/admin/toggle><input type=hidden name=id value={g['id']}><button class=btn2>{'Close' if g['status']=='active' else 'Open'}</button></form>
+              <form method=post action=/admin/delete onsubmit="return confirm('Delete this giveaway and its entries?')"><input type=hidden name=id value={g['id']}><button class=btn2>🗑️ Delete</button></form>
             </div>
-            <details><summary>Participantes ({len(entries)})</summary><table>{erows or '<tr><td>Sin participantes</td></tr>'}</table></details>
-            <details><summary>Editar</summary><form method=post action=/admin/save>
+            <details><summary>Entries ({len(entries)})</summary><table>{erows or '<tr><td>No entries yet</td></tr>'}</table></details>
+            <details><summary>Edit</summary><form method=post action=/admin/save>
               <input type=hidden name=id value={g['id']}>
               <input name=title value="{esc(g['title'])}" required><input name=prize value="{esc(g['prize'])}" required>
               <textarea name=description>{esc(g['description'])}</textarea>
-              <label class=muted>Días restantes</label><input name=days type=number value=7 min=0>
-              <button>Guardar</button></form></details></div>"""
+              <label class=muted>Days left</label><input name=days type=number value=7 min=0>
+              <button>Save</button></form></details></div>"""
         ann_r = c.execute("SELECT v FROM settings WHERE k='announcement'").fetchone()
         announcement = ann_r[0] if ann_r else ""
         codes_html = "<br>".join(
-            f"{esc(r['code'])} → {esc(r['reward'])}" + (f" · reclamado por {esc(r['claimed_by'])}" if r['claimed_by'] else " · libre")
-            for r in c.execute("SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 30").fetchall()) or "Sin códigos todavía."
+            f"{esc(r['code'])} → {esc(r['reward'])}" + (f" · claimed by {esc(r['claimed_by'])}" if r['claimed_by'] else " · available")
+            for r in c.execute("SELECT * FROM redeem_codes ORDER BY id DESC LIMIT 30").fetchall()) or "No codes yet."
         c.close()
         msg = f"<div class=msg>{esc(q['msg'])}</div>" if q.get("msg") else ""
         body = f"""<div class=top><div class=logo>🎁</div><div><div class=brand>CPM Giveaway Hub</div><div class=signed>Admin Panel</div></div></div><div class=wrap>{msg}
-        <div class=stats><div class=card><div class=big>{len(gs)}</div>Sorteos</div>
-        <div class=card><div class=big>{total_e}</div>Participantes</div>
-        <div class=card><a class=btn href=/admin/export>⬇️ Exportar CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Keys/subs viejas (migración GG)</a><br><br><a class='btn btn2' href=/admin/logout>Salir</a></div></div>
-        <div class=card style='margin:14px 0'><h3>📣 Anuncio (NEWS)</h3>
+        <div class=stats><div class=card><div class=big>{len(gs)}</div>Giveaways</div>
+        <div class=card><div class=big>{total_e}</div>Entries</div>
+        <div class=card><a class=btn href=/admin/export>⬇️ Export CSV</a><br><br><a class='btn btn2' href=/admin/old-keys-export>🔑 Old keys/subs (GG migration)</a><br><br><a class='btn btn2' href=/admin/logout>Log out</a></div></div>
+        <div class=card style='margin:14px 0'><h3>📣 Announcement (NEWS)</h3>
         <form method=post action=/admin/announcement>
         <textarea name=announcement placeholder='No active announcement.'>{esc(announcement)}</textarea>
-        <button>Guardar anuncio</button></form></div>
-        <div class=card style='margin:14px 0'><h3>🎟️ Código de canje (REDEEM)</h3>
+        <button>Save announcement</button></form></div>
+        <div class=card style='margin:14px 0'><h3>🎟️ Redeem code (REDEEM)</h3>
         <form method=post action=/admin/code>
-        <input name=code placeholder='CODIGO' required style='text-transform:uppercase'>
-        <input name=reward placeholder='Premio / datos de la cuenta' required>
-        <button>Crear código</button></form>
+        <input name=code placeholder='CODE' required style='text-transform:uppercase'>
+        <input name=reward placeholder='Prize / account details' required>
+        <button>Create code</button></form>
         <p class=muted>{codes_html}</p></div>
-        <div class=card style='margin:14px 0'><h3>➕ Nuevo sorteo</h3><form method=post action=/admin/save>
-        <input name=title placeholder='Título' required><input name=prize placeholder='Premio' required>
-        <textarea name=description placeholder='Descripción'></textarea>
-        <label class=muted>Dura (días)</label><input name=days type=number value=7 min=0>
-        <button>Crear sorteo</button></form></div>{rows}</div>"""
+        <div class=card style='margin:14px 0'><h3>➕ New giveaway</h3><form method=post action=/admin/save>
+        <input name=title placeholder='Title' required><input name=prize placeholder='Prize' required>
+        <textarea name=description placeholder='Description'></textarea>
+        <label class=muted>Duration (days)</label><input name=days type=number value=7 min=0>
+        <button>Create giveaway</button></form></div>{rows}</div>"""
         self.send_html(page("Admin — ZYN Giveaway", body))
 
     def do_POST(self):
@@ -841,25 +841,25 @@ class H(BaseHTTPRequestHandler):
             if not self.current_user():
                 return self.redirect("/?tab=signin&msg=" + quote("Sign in first."))
             name, contact = f.get("name","").strip(), f.get("contact","").strip().lower()
-            if not name or not contact: return self.redirect("/?msg=" + quote("Completa nombre y contacto"))
+            if not name or not contact: return self.redirect("/?msg=" + quote("Enter your name and contact"))
             c = db()
             g = c.execute("SELECT * FROM giveaways WHERE id=? AND status='active'", (f.get("gid"),)).fetchone()
-            if not g: c.close(); return self.redirect("/?msg=" + quote("Sorteo cerrado"))
+            if not g: c.close(); return self.redirect("/?msg=" + quote("Giveaway closed"))
             try:
                 c.execute("INSERT INTO entries(giveaway_id,name,contact,created_at) VALUES(?,?,?,?)",
                           (g["id"], name, contact, int(time.time()))); c.commit()
-                msg = "✅ Ya estás participando. ¡Suerte!"
+                msg = "✅ You are in. Good luck!"
             except sqlite3.IntegrityError:
-                msg = "⚠️ Ya participaste en este sorteo con ese contacto."
+                msg = "⚠️ You already entered this giveaway with that contact."
             c.close(); return self.redirect("/?msg=" + quote(msg))
         if u.path == "/register":
             email = f.get("email","").strip().lower()
             username = f.get("username","").strip()[:30]
             pw = f.get("password","")
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(pw) < 6 or not username:
-                return self.redirect("/?tab=signin&msg=" + quote("Completa username, email válido y contraseña de 6+ caracteres."))
+                return self.redirect("/?tab=signin&msg=" + quote("Enter a username, a valid email and a password of 6+ characters."))
             if ADMIN_EMAIL and email == ADMIN_EMAIL:
-                return self.redirect("/?tab=signin&msg=" + quote("Ese email es del admin: inicia sesión."))
+                return self.redirect("/?tab=signin&msg=" + quote("That email belongs to the admin: sign in."))
             c = db()
             try:
                 cur = c.execute("INSERT INTO users(email,pass_hash,username,created_at) VALUES(?,?,?,?)",
@@ -867,7 +867,7 @@ class H(BaseHTTPRequestHandler):
                 c.commit(); uid = cur.lastrowid
             except sqlite3.IntegrityError:
                 c.close()
-                return self.redirect("/?tab=signin&msg=" + quote("Ese email ya tiene cuenta: inicia sesión."))
+                return self.redirect("/?tab=signin&msg=" + quote("That email already has an account: sign in."))
             c.close()
             exp = str(int(time.time()) + 30*86400)
             cookie = f"{uid}.{exp}.{sign(f'user:{uid}:{exp}')}"
@@ -884,7 +884,7 @@ class H(BaseHTTPRequestHandler):
             r = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
             c.close()
             if not r or not check_pw(f.get("password",""), r["pass_hash"]):
-                return self.redirect("/?tab=signin&msg=" + quote("Email o contraseña incorrectos."))
+                return self.redirect("/?tab=signin&msg=" + quote("Incorrect email or password."))
             exp = str(int(time.time()) + 30*86400)
             uid = r["id"]
             cookie = f"{uid}.{exp}.{sign(f'user:{uid}:{exp}')}"
@@ -905,31 +905,31 @@ class H(BaseHTTPRequestHandler):
             else:
                 c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at) VALUES(?,?,?,?,?,?)",
                           (f["title"], f["prize"], f.get("description",""), ends, "active", int(time.time())))
-            c.commit(); msg = "✅ Sorteo guardado"
+            c.commit(); msg = "✅ Giveaway saved"
         elif u.path == "/admin/draw":
             es = c.execute("SELECT id,name FROM entries WHERE giveaway_id=?", (f["id"],)).fetchall()
-            if not es: msg = "⚠️ Sin participantes todavía"
+            if not es: msg = "⚠️ No entries yet"
             else:
                 w = random.choice(es)
                 c.execute("UPDATE giveaways SET winner_entry=?,status='closed' WHERE id=?", (w["id"], f["id"])); c.commit()
-                msg = f"🏆 Ganador: {w['name']}"
+                msg = f"🏆 Winner: {w['name']}"
         elif u.path == "/admin/toggle":
-            c.execute("UPDATE giveaways SET status=CASE status WHEN 'active' THEN 'closed' ELSE 'active' END WHERE id=?", (f["id"],)); c.commit(); msg = "✅ Estado cambiado"
+            c.execute("UPDATE giveaways SET status=CASE status WHEN 'active' THEN 'closed' ELSE 'active' END WHERE id=?", (f["id"],)); c.commit(); msg = "✅ Status updated"
         elif u.path == "/admin/delete":
             c.execute("DELETE FROM entries WHERE giveaway_id=?", (f["id"],))
-            c.execute("DELETE FROM giveaways WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Sorteo borrado"
+            c.execute("DELETE FROM giveaways WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Giveaway deleted"
         elif u.path == "/admin/announcement":
             c.execute("INSERT INTO settings(k,v) VALUES('announcement',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
-                      (f.get("announcement", "").strip()[:500],)); c.commit(); msg = "✅ Anuncio guardado"
+                      (f.get("announcement", "").strip()[:500],)); c.commit(); msg = "✅ Announcement saved"
         elif u.path == "/admin/code":
             try:
                 c.execute("INSERT INTO redeem_codes(code,reward,created_at) VALUES(?,?,?)",
                           (f.get("code", "").strip().upper(), f.get("reward", "").strip(), int(time.time())))
-                c.commit(); msg = "✅ Código creado"
+                c.commit(); msg = "✅ Code created"
             except sqlite3.IntegrityError:
-                msg = "⚠️ Ese código ya existe"
+                msg = "⚠️ That code already exists"
         elif u.path == "/admin/entry/delete":
-            c.execute("DELETE FROM entries WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Participante borrado"
+            c.execute("DELETE FROM entries WHERE id=?", (f["id"],)); c.commit(); msg = "🗑️ Entry deleted"
         else:
             msg = "?"
         c.close(); self.redirect("/admin?msg=" + quote(msg))
@@ -938,5 +938,5 @@ if __name__ == "__main__":
     init()
     start_bot()
     port = int(os.environ.get("PORT", "8080"))
-    print(f"ZYN Giveaway Hub en :{port} db={DB} admin={'sí' if ADMIN_EMAIL and ADMIN_PASSWORD else 'NO configurado'} bot={'sí' if BOT_TOKEN else 'NO configurado'}")
+    print(f"ZYN Giveaway Hub on :{port} db={DB} admin={'yes' if ADMIN_EMAIL and ADMIN_PASSWORD else 'NOT configured'} bot={'yes' if BOT_TOKEN else 'NOT configured'}")
     ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
