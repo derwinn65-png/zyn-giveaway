@@ -102,6 +102,18 @@ def init():
                     ("desc_color","TEXT DEFAULT '#a8a8a8'")]:
         if col not in cols:
             c.execute(f"ALTER TABLE giveaways ADD COLUMN {col} {ddl}")
+    for _t in ("posts","chat"):
+        _cols={r[1] for r in c.execute(f"PRAGMA table_info({_t})")}
+        if "owner" not in _cols:
+            c.execute(f"ALTER TABLE {_t} ADD COLUMN owner INTEGER DEFAULT 0")
+    try:
+        _r=c.execute("SELECT v FROM settings WHERE k='admin_profile'").fetchone()
+        _on=(json.loads(_r[0]).get("username","") if _r else "").strip()
+        if _on:
+            for _t in ("posts","chat"):
+                c.execute(f"UPDATE {_t} SET owner=1 WHERE lower(name)=lower(?)",(_on,))
+    except Exception:
+        pass
     if c.execute("SELECT COUNT(*) FROM giveaways").fetchone()[0] == 0:
         c.execute("INSERT INTO giveaways(title,prize,description,ends_at,status,created_at) VALUES(?,?,?,?,?,?)",
                   ("ZYN Giveaway", "1 Premium KEY (30 days)", "Enter for free. The winner is announced here.", int(time.time())+7*86400, "active", int(time.time())))
@@ -253,12 +265,26 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round}
 .swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid #ffffff55;box-shadow:none;flex:none}
 .help{font-size:12px;color:#aaa;line-height:1.6;background:#141416;border:1px dashed #444;border-radius:9px;padding:10px 12px;margin:8px 0}
 .help code{color:#00e5ff}
-.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
+.owner-tag{display:inline-flex;align-items:center;vertical-align:middle;margin-left:7px;padding:3px 8px;border-radius:999px;background:#fff;color:#111;border:1px solid #ff2e63;font-size:9px;font-weight:900;letter-spacing:1.2px;line-height:1;white-space:nowrap}.contact-admin{margin:10px 0;background:#fff!important;color:#111!important;border-color:#fff!important;box-shadow:none!important}.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
 .badge-active{background:#06351f;color:#00e676;border:1px solid #00e67666}
 .badge-closed{background:#35101c;color:#ff5c7a;border:1px solid #ff2e6366}
 .db-table td:first-child{color:#00e5ff;font-weight:800}
 """
 
+
+OWNER_TAG = "<span class=owner-tag>OWNER</span>"
+CONTACT_ADMIN_URL = "https://t.me/ZynOficial"
+def owner_name():
+    try:
+        c=db(); r=c.execute("SELECT v FROM settings WHERE k='admin_profile'").fetchone(); c.close()
+        return (json.loads(r[0]).get("username","") if r else "").strip()
+    except Exception:
+        return ""
+def is_owner_name(name, owner_flag=0):
+    on=owner_name()
+    return bool(owner_flag) or bool(on and str(name or "").strip().lower()==on.lower())
+def name_with_owner(name, owner_flag=0):
+    return esc(name) + (OWNER_TAG if is_owner_name(name, owner_flag) else "")
 
 def page(title, body):
     return f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{esc(title)}</title><style>{CSS}</style></head><body>{body}</body></html>".encode()
@@ -287,7 +313,7 @@ def welcome_text(user):
     if user.get("last_name"):
         name += " " + esc(user["last_name"])
     username = ("@" + esc(user["username"])) if user.get("username") else "no @username"
-    admin_line = "\n👑 <b>Admin</b> — you have the Open Admin Panel button below." if is_bot_admin(user.get("id")) else ""
+    admin_line = "\n👑 <b>OWNER</b> — you have the Open Admin Panel button below." if user.get("id")==OWNER_ID else ("\n👑 <b>Admin</b> — you have the Open Admin Panel button below." if is_bot_admin(user.get("id")) else "")
     return (
         "🎁 <b>ZYN GIVEAWAY HUB</b>\n"
         "════════════════════\n"
@@ -306,6 +332,7 @@ def welcome_keyboard(user):
         rows.append([green_btn("🎁 Open Giveaway", web_app={"url": url + "/"})])
     rows.append([green_btn("🏆 View giveaways", callback_data="giveaways"),
                  green_btn("👤 My profile", callback_data="profile")])
+    rows.append([green_btn("💬 Contact admin", url="https://t.me/ZynOficial")])
     if is_bot_admin(user.get("id")) and url:
         rows.append([green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})])
     return {"inline_keyboard": rows}
@@ -526,7 +553,7 @@ class H(BaseHTTPRequestHandler):
             win = ""
             if g["winner_entry"]:
                 w = c.execute("SELECT name FROM entries WHERE id=?", (g["winner_entry"],)).fetchone()
-                if w: win = f"<div class=win>🏆 Winner: {esc(w[0])}</div>"
+                if w: win = f"<div class=win>🏆 Winner: {name_with_owner(w[0])}</div>"
             form = ""
             if g["status"] == "active" and not g["winner_entry"] and not self.current_user():
                 form = "<a class=btn href='/?tab=signin'>Sign in to enter</a>"
@@ -551,7 +578,7 @@ class H(BaseHTTPRequestHandler):
         post_cards = ""
         for po in posts:
             post_cards += f"""<div class=card><div class=post-head>{av(po['name'], po['avatar'])}
-            <div><div class=post-name>{esc(po['country'])} {esc(po['name'])}</div>
+            <div><div class=post-name>{esc(po['country'])} {name_with_owner(po['name'], po['owner'] if 'owner' in po.keys() else 0)}</div>
             <div class=post-date>{dstr(po['created_at'])}</div></div></div>
             <p style='font-size:14px;margin:11px 0'>{esc(po['body'])}</p>
             <div class=row style='justify-content:space-between;border-top:1px solid #2a2a2a;padding-top:12px'>
@@ -560,7 +587,7 @@ class H(BaseHTTPRequestHandler):
         chat_rows = ""
         for m in chats:
             chat_rows += f"""<div class='msgrow' data-name="{esc(m['name'])}">{av(m['name'], m['avatar'])}
-            <div class=bubble><span class=who>{esc(m['country'])} {esc(m['name'])}</span><span class=when>{dstr(m['created_at'])}</span>
+            <div class=bubble><span class=who>{esc(m['country'])} {name_with_owner(m['name'], m['owner'] if 'owner' in m.keys() else 0)}</span><span class=when>{dstr(m['created_at'])}</span>
             <div class=txt>{esc(m['body'])}</div></div></div>"""
         c.close()
         msg = f"<div class='msg'>{esc(q['msg'])}</div>" if q.get("msg") else ""
@@ -615,6 +642,7 @@ class H(BaseHTTPRequestHandler):
             <button class=btn2 onclick="show('feed')">{I['feed']} Community feed</button>
           </div>
           {admin_btn}
+          <a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
           <div class=card>
             <div class=gs-title>{I['spark']} Getting started</div>
             <div class=stepbox>Sign in, then set a username, country flag and a photo or preset avatar in Profile.</div>
@@ -698,7 +726,7 @@ class H(BaseHTTPRequestHandler):
         </section>
         <section id=feed>
           <div class=eyebrow>Community</div><h1>Feed</h1>
-          <p class=desc>Share updates, react and comment on other members' posts.</p>
+          <p class=desc>Share updates, react and comment on other members' posts.</p><a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
           <div class=card>
             <div class=post-form><div class='avatar sm' id=feed-av>G</div>
             <textarea id=feed-txt placeholder="What's on your mind?" maxlength=500></textarea></div>
@@ -709,7 +737,7 @@ class H(BaseHTTPRequestHandler):
         </section>
         <section id=chat>
           <div class=eyebrow>Community</div><h1>Live chat</h1>
-          <p class=desc style='margin-bottom:4px'>{n_chat} messages</p>
+          <p class=desc style='margin-bottom:4px'>{n_chat} messages</p><a class='btn contact-admin' href='https://t.me/ZynOficial' target=_blank rel=noopener>💬 Contact admin · @ZynOficial</a>
           <div class=chatbox>
             <div id=chat-list>{chat_rows or '<p class=muted>No messages yet. Say hello!</p>'}</div>
             <div class=chat-form>
@@ -747,6 +775,7 @@ class H(BaseHTTPRequestHandler):
         </nav>
         <script>
         const $=id=>document.getElementById(id);
+        const escHtml=s=>String(s||'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
         const IS_ADMIN={is_admin_js};
         const SIGNED_IN={signed_js};
         function hdrBtn(){{if(SIGNED_IN)document.getElementById('signout-form').submit();else show('signin')}}
@@ -769,13 +798,13 @@ class H(BaseHTTPRequestHandler):
           el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
         function paint(){{
           const has=!!prof.username;
-          $('hdr-sub').textContent=SIGNED_IN?(has?prof.username:(IS_ADMIN?'Admin':prof.email)):'Signed out';
+          $('hdr-sub').innerHTML=SIGNED_IN?(has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):(IS_ADMIN?'Admin <span class=owner-tag>OWNER</span>':escHtml(prof.email))):'Signed out';
           $('hdr-btn').classList.toggle('pink',!SIGNED_IN);
           $('home-title').textContent=SIGNED_IN&&has?'Welcome, member':'CPM Giveaway Hub';
-          $('home-name').textContent=has?prof.username:(SIGNED_IN?'Member':'Guest');
+          $('home-name').innerHTML=has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):(SIGNED_IN?'Member':'Guest');
           $('home-sub').textContent=has?(prof.country||'Member'):(SIGNED_IN?'Complete your profile':'Not signed in');
           $('home-badge').style.display=has?'none':'';
-          $('pf-name').textContent=has?prof.username:'No username yet';
+          $('pf-name').innerHTML=has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):'No username yet';
           $('pf-country').textContent=prof.country||'No country selected';
           if(prof.username)$('pf-user').value=prof.username;
           if(prof.country)$('pf-country-sel').value=prof.country;
@@ -1044,8 +1073,12 @@ class H(BaseHTTPRequestHandler):
                 else:
                     c.execute("UPDATE users SET username=?,country=?,bio=?,avatar=? WHERE id=?",
                               (username, country_p, bio, avatar_p, me["id"]))
+                if me["is_admin"]:
                     for t in ("posts","chat"):
-                        c.execute(f"UPDATE {t} SET avatar=? WHERE name=?", (avatar_p, username))
+                        c.execute(f"UPDATE {t} SET name=?,country=?,avatar=?,owner=1 WHERE owner=1 OR lower(name)=lower(?)", (username, country_p, avatar_p, username))
+                else:
+                    for t in ("posts","chat"):
+                        c.execute(f"UPDATE {t} SET avatar=? WHERE name=? AND COALESCE(owner,0)=0", (avatar_p, username))
                 c.commit(); c.close(); return jout({"ok": True})
             name = me["username"].strip()
             if not name: return jout({"ok": False, "error": "Set a username in Profile first."}, 400)
@@ -1063,8 +1096,8 @@ class H(BaseHTTPRequestHandler):
                 return jout({"ok": True, "reward": r["reward"]})
             if not body: c.close(); return jout({"ok": False, "error": "Write something first."}, 400)
             table = "posts" if u.path == "/api/post" else "chat"
-            c.execute(f"INSERT INTO {table}(name,country,avatar,body,created_at) VALUES(?,?,?,?,?)",
-                      (name, country, avatar, body, int(time.time())))
+            c.execute(f"INSERT INTO {table}(name,country,avatar,body,created_at,owner) VALUES(?,?,?,?,?,?)",
+                      (name, country, avatar, body, int(time.time()), 1 if me["is_admin"] else 0))
             c.commit(); c.close(); return jout({"ok": True})
         f = self.form()
         if u.path == "/enter":
