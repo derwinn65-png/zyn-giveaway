@@ -265,14 +265,13 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round}
 .swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid #ffffff55;box-shadow:none;flex:none}
 .help{font-size:12px;color:#aaa;line-height:1.6;background:#141416;border:1px dashed #444;border-radius:9px;padding:10px 12px;margin:8px 0}
 .help code{color:#00e5ff}
-.owner-tag{display:inline-flex;align-items:center;vertical-align:middle;margin-left:7px;padding:3px 8px;border-radius:999px;background:#fff;color:#111;border:1px solid #ff2e63;font-size:9px;font-weight:900;letter-spacing:1.2px;line-height:1;white-space:nowrap}.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
+.badge2{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:1px}
 .badge-active{background:#06351f;color:#00e676;border:1px solid #00e67666}
 .badge-closed{background:#35101c;color:#ff5c7a;border:1px solid #ff2e6366}
 .db-table td:first-child{color:#00e5ff;font-weight:800}
 """
 
 
-OWNER_TAG = "<span class=owner-tag>OWNER</span>"
 CONTACT_ADMIN_URL = "https://t.me/ZynOficial"
 def owner_name():
     try:
@@ -284,7 +283,7 @@ def is_owner_name(name, owner_flag=0):
     on=owner_name()
     return bool(owner_flag) or bool(on and str(name or "").strip().lower()==on.lower())
 def name_with_owner(name, owner_flag=0):
-    return esc(name) + (OWNER_TAG if is_owner_name(name, owner_flag) else "")
+    return esc(name)
 
 def page(title, body):
     return f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{esc(title)}</title><style>{CSS}</style></head><body>{body}</body></html>".encode()
@@ -797,13 +796,13 @@ class H(BaseHTTPRequestHandler):
           el.textContent=((prof.username||'G')[0]||'G').toUpperCase()}}}}
         function paint(){{
           const has=!!prof.username;
-          $('hdr-sub').innerHTML=SIGNED_IN?(has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):(IS_ADMIN?'Admin <span class=owner-tag>OWNER</span>':escHtml(prof.email))):'Signed out';
+          $('hdr-sub').innerHTML=SIGNED_IN?(has?escHtml(prof.username):(IS_ADMIN?'Admin':escHtml(prof.email))):'Signed out';
           $('hdr-btn').classList.toggle('pink',!SIGNED_IN);
           $('home-title').textContent=SIGNED_IN&&has?'Welcome, member':'CPM Giveaway Hub';
-          $('home-name').innerHTML=has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):(SIGNED_IN?'Member':'Guest');
+          $('home-name').innerHTML=has?escHtml(prof.username):(SIGNED_IN?'Member':'Guest');
           $('home-sub').textContent=has?(prof.country||'Member'):(SIGNED_IN?'Complete your profile':'Not signed in');
           $('home-badge').style.display=has?'none':'';
-          $('pf-name').innerHTML=has?escHtml(prof.username)+(IS_ADMIN?" <span class=owner-tag>OWNER</span>":""):'No username yet';
+          $('pf-name').innerHTML=has?escHtml(prof.username):'No username yet';
           $('pf-country').textContent=prof.country||'No country selected';
           if(prof.username)$('pf-user').value=prof.username;
           if(prof.country)$('pf-country-sel').value=prof.country;
