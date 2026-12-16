@@ -20,7 +20,7 @@ ADMIN_EMAILS = {_clean(x).lower() for x in
 ADMIN_EMAIL = next(iter(ADMIN_EMAILS), "")
 ADMIN_PASSWORD = _clean(os.environ.get("ADMIN_PASSWORD", ""))
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
-OWNER_ID = int(os.environ.get("OWNER_ID", "6507117935") or 0)
+OWNER_ID = int(os.environ.get("OWNER_ID", "9027766995") or 0)
 ADMIN_IDS = {OWNER_ID} | {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(";", ",").split(",") if x.strip().isdigit()}
 
 def webapp_url():
@@ -272,7 +272,7 @@ svg{display:block;stroke-linecap:round;stroke-linejoin:round}
 """
 
 
-CONTACT_ADMIN_URL = "https://t.me/ZynOficial"
+CONTACT_ADMIN_URL = "https://t.me/ZynOfficialdev"
 def owner_name():
     try:
         c=db(); r=c.execute("SELECT v FROM settings WHERE k='admin_profile'").fetchone(); c.close()
@@ -331,7 +331,7 @@ def welcome_keyboard(user):
         rows.append([green_btn("🎁 Open Giveaway", web_app={"url": url + "/"})])
     rows.append([green_btn("🏆 View giveaways", callback_data="giveaways"),
                  green_btn("👤 My profile", callback_data="profile")])
-    rows.append([green_btn("💬 Contact admin", url="https://t.me/ZynOficial")])
+    rows.append([green_btn("💬 Contact admin", url="https://t.me/ZynOfficialdev")])
     if is_bot_admin(user.get("id")) and url:
         rows.append([green_btn("🛠️ Open Admin Panel", web_app={"url": url + "/admin"})])
     return {"inline_keyboard": rows}
